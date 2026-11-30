@@ -35,7 +35,9 @@ HEADERS = ["lua.h", "lauxlib.h", "lualib.h"]
 # 需要手写的符号：变参 / 遍历 C 结构体 / 填 lua_Debug / 数据符号 / 不返回
 # Default PUC-Rio 5.3.4 build uses -DLUA_COMPAT_5_2 only (Makefile), not
 # LUA_COMPAT_5_1 / LUA_COMPAT_MODULE. join_lines drops #if lines but still
-# sees decls inside the block — exclude them so shim symbol set matches liblua.a.
+# sees decls inside the block — exclude them from the generated id table so
+# the generated stub set matches liblua.a. luashim.c still exports both by
+# hand (luaL_Reg cannot be walked from Java). NativeSymbolTest allowlists them.
 SKIP_UNLESS_COMPAT_MODULE = {
     "luaL_openlib",
     "luaL_pushmodule",

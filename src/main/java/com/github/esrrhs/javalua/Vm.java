@@ -202,6 +202,9 @@ public final class Vm {
                     LuaValue rb = rk(L, k, base, OpCode.getArgB(i));
                     LuaValue rc = rk(L, k, base, OpCode.getArgC(i));
                     int aop = op - OpCode.OP_ADD; // maps to Arith.OP_*
+                    if (Arith.tryWriteInt(L, aop, rb, rc, L.stack[ra])) {
+                        break;
+                    }
                     LuaValue r = Arith.rawArith(L, aop, rb, rc);
                     if (r != null) {
                         L.stack[ra].set(r);

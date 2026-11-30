@@ -56,10 +56,13 @@ final class NativeSymbolTest {
     };
 
     /**
-     * shim 相对 5.3.4 liblua 多导出的 5.4 符号。语言与库语义已按 5.3.4 对齐，
-     * 这些入口或是空桩或是 *uv 超集，留给仍链 5.4 头的扩展；不计入「多出来」失败。
+     * shim 相对默认 5.3.4 liblua 多导出、但不改变语言语义的符号。
+     * {@code luaL_openlib} / {@code luaL_pushmodule} 只在 {@code LUA_COMPAT_MODULE}
+     * 的参考构建里出现；默认 Makefile 没有它们。扩展按该宏重编时需要这两个入口。
      */
-    private static final java.util.Set<String> LUA54_EXTRAS = java.util.Set.of();
+    private static final java.util.Set<String> EXTRA_SYMBOLS = java.util.Set.of(
+            "luaL_openlib",
+            "luaL_pushmodule");
 
     @TestFactory
     List<DynamicTest> symbolsMatchReference() {
@@ -84,9 +87,8 @@ final class NativeSymbolTest {
         tests.add(DynamicTest.dynamicTest("没有多出参考实现不认识的符号", () -> {
             TreeSet<String> extra = new TreeSet<>(ours);
             extra.removeAll(ref);
-            /* shim 仍导出一批 5.4 别名/API（toclose/warning/*uv…），语言语义已
-             * 对齐 5.3.4；这些多出来的符号不挡扩展加载，允许名单见 LUA54_EXTRAS。 */
-            extra.removeAll(LUA54_EXTRAS);
+            /* 默认 liblua 没有 LUA_COMPAT_MODULE 的两个入口；shim 额外导出它们。 */
+            extra.removeAll(EXTRA_SYMBOLS);
             org.junit.jupiter.api.Assertions.assertTrue(extra.isEmpty(),
                     "我们有、参考实现没有的公开符号：" + extra);
         }));
@@ -96,9 +98,9 @@ final class NativeSymbolTest {
                     "从参考库里只抽出 " + ref.size() + " 个公开符号，"
                             + "nm 的抽取多半坏了（阈值 100）");
             TreeSet<String> oursEff = new TreeSet<>(ours);
-            oursEff.removeAll(LUA54_EXTRAS);
+            oursEff.removeAll(EXTRA_SYMBOLS);
             org.junit.jupiter.api.Assertions.assertEquals(ref.size(), oursEff.size(),
-                    "公开符号个数不同：参考 " + ref.size() + "，我们(除去 5.4 残留) "
+                    "公开符号个数不同：参考 " + ref.size() + "，我们(除去兼容模块入口) "
                             + oursEff.size() + "（裸 " + ours.size() + "）");
         }));
         return tests;

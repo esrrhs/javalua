@@ -891,6 +891,77 @@ LUALIB_API void (luaL_setfuncs) (lua_State *L, const luaL_Reg *l, int nup) {
     luashim_call(ID_lua_settop, LUASHIM_HANDLE(L), (jint)(-nup - 1), 0, 0, 0, 0, 0.0);
 }
 
+/*
+ * Lua 5.3.4 lauxlib.c，LUA_COMPAT_MODULE 整段。
+ * 默认的 liblua.a 不导出这两个符号（Makefile 只开 LUA_COMPAT_5_2）。
+ * 这里仍然导出：按 -DLUA_COMPAT_MODULE 重编的 5.1 风格扩展要解析
+ * luaL_register / luaL_openlib。多出来的符号不改变 5.3.4 语言语义，
+ * 也不把 module()/seeall() 放进基础库。
+ */
+static const char *luaL_findtable(lua_State *L, int idx,
+        const char *fname, int szhint) {
+    const char *e;
+    if (idx) {
+        lua_pushvalue(L, idx);
+    }
+    do {
+        e = strchr(fname, '.');
+        if (e == NULL) {
+            e = fname + strlen(fname);
+        }
+        lua_pushlstring(L, fname, (size_t)(e - fname));
+        if (lua_rawget(L, -2) == LUA_TNIL) {
+            lua_pop(L, 1);
+            lua_createtable(L, 0, (*e == '.' ? 1 : szhint));
+            lua_pushlstring(L, fname, (size_t)(e - fname));
+            lua_pushvalue(L, -2);
+            lua_settable(L, -4);
+        } else if (!lua_istable(L, -1)) {
+            lua_pop(L, 2);
+            return fname;
+        }
+        lua_remove(L, -2);
+        fname = e + 1;
+    } while (*e == '.');
+    return NULL;
+}
+
+static int libsize(const luaL_Reg *l) {
+    int size = 0;
+    for (; l && l->name; l++) {
+        size++;
+    }
+    return size;
+}
+
+LUALIB_API void luaL_pushmodule(lua_State *L, const char *modname, int sizehint) {
+    luaL_findtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE, 1);
+    if (lua_getfield(L, -1, modname) != LUA_TTABLE) {
+        lua_pop(L, 1);
+        lua_pushglobaltable(L);
+        if (luaL_findtable(L, 0, modname, sizehint) != NULL) {
+            luaL_error(L, "name conflict for module '%s'", modname);
+        }
+        lua_pushvalue(L, -1);
+        lua_setfield(L, -3, modname); /* LOADED[modname] = new table */
+    }
+    lua_remove(L, -2); /* remove _LOADED */
+}
+
+LUALIB_API void luaL_openlib(lua_State *L, const char *libname,
+        const luaL_Reg *l, int nup) {
+    luaL_checkversion(L);
+    if (libname) {
+        luaL_pushmodule(L, libname, libsize(l));
+        lua_insert(L, -(nup + 1)); /* module table below the upvalues */
+    }
+    if (l) {
+        luaL_setfuncs(L, l, nup);
+    } else {
+        lua_pop(L, nup);
+    }
+}
+
 /* const char *const lst[]：打包成 "a\0b\0c\0" 连长度一起交给 Java */
 /* 整个照 lauxlib.c：buffinit + addgsub + pushresult 全在 C 侧 */
 /* 5.3.4 has no public luaL_addgsub; keep a local helper for luaL_gsub. */

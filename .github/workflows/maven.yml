@@ -29,7 +29,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [native, java]
-    timeout-minutes: 50
+    timeout-minutes: 70
     env:
       LUA53_BIN: target/lua53/src/lua
       LUAC53_BIN: target/lua53/src/luac
@@ -75,8 +75,12 @@ jobs:
         fi
     - name: Real upstream C extension compatibility
       if: matrix.mode == 'native'
-      timeout-minutes: 8
+      timeout-minutes: 10
       run: sh tools/test_c_extensions.sh
+    - name: Legacy luaL_openlib module
+      if: matrix.mode == 'native'
+      timeout-minutes: 10
+      run: sh tools/test_legacy_module.sh
     - name: Upload lane diagnostics and coverage data
       if: always()
       uses: actions/upload-artifact@v7
@@ -89,7 +93,39 @@ jobs:
           target/rt/
           target/jacoco.exec
           reports/c-extension/latest/
+          reports/legacy-module/latest/
         if-no-files-found: error
+        retention-days: 14
+
+  native-macos:
+    runs-on: macos-latest
+    name: Native extensions (macOS)
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-java@v6
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: 'maven'
+    - name: Install readline headers for the macOS Lua build
+      run: brew install readline
+    - name: Build checksum-pinned PUC-Rio 5.3.4
+      run: sh tools/prepare_reference.sh
+    - name: Real upstream C extensions and legacy module API
+      timeout-minutes: 25
+      run: |
+        set -eu
+        C_EXTENSION_SECONDS=700 sh tools/test_c_extensions.sh
+        sh tools/test_legacy_module.sh
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: macos-native-extensions
+        path: |
+          reports/c-extension/latest/
+          reports/legacy-module/latest/
+        if-no-files-found: ignore
         retention-days: 14
 
   coverage:

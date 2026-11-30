@@ -74,6 +74,14 @@ cases use low-level Java embedding calls (including package-private stack reset)
 and result handling are included. This is an end-to-end workload harness, not a
 claim about a single opcode's cost. There are no coroutine/virtual-thread cases.
 
+Two allocation sites on these workloads were removed without changing results.
+Integer `ADD`/`SUB`/`MUL`/`MOD`/`IDIV` and the bitwise ops write the existing
+destination slot when both operands are already integers, instead of allocating
+a result `LuaValue` on every `s = s + i * 3`. Integer table keys, including the
+negative keys in `tables.lua`, are compared in the hash chain directly; a lookup
+no longer allocates a temporary key. Division, exponentiation, metamethods and
+newly created keys still allocate. This is not a timing gate.
+
 Cold wall time includes process spawning/class initialization/exit; the secondary
 `setup_execute_close_ns` starts in `main`, after JVM and harness static telemetry
 initialization. Neither is warmed throughput. "Cold" means a fresh JVM, not a

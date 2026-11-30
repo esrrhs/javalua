@@ -59,6 +59,38 @@ final class Arith {
      *
      * @return 结果值；操作数类型不合适时返回 {@code null}
      */
+    /**
+     * 两个操作数已经是整数时，把结果直接写进目标槽。
+     * <p>
+     * {@link #rawArith} 每次成功都会 {@code new LuaValue}。算术循环
+     * （{@code s = s + i * 3}）一条指令一个临时对象，热点在分配器而不是加法。
+     * 除法、乘方即使两边都是整数也得到浮点，这里不接。除零仍由 {@link #intArith}
+     * 在写入前抛出，目标槽保持原值。
+     *
+     * @return 已写入整数结果
+     */
+    static boolean tryWriteInt(LuaState L, int op, LuaValue p1, LuaValue p2, LuaValue dest) {
+        switch (op) {
+        case OP_ADD:
+        case OP_SUB:
+        case OP_MUL:
+        case OP_MOD:
+        case OP_IDIV:
+        case OP_BAND:
+        case OP_BOR:
+        case OP_BXOR:
+        case OP_SHL:
+        case OP_SHR:
+            if (p1.isInteger() && p2.isInteger()) {
+                dest.setInteger(intArith(L, op, p1.i, p2.i));
+                return true;
+            }
+            return false;
+        default:
+            return false;
+        }
+    }
+
     static LuaValue rawArith(LuaState L, int op, LuaValue p1, LuaValue p2) {
         switch (op) {
         case OP_BAND:

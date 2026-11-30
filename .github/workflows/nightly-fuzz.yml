@@ -1,0 +1,40 @@
+name: Nightly differential fuzz
+
+on:
+  schedule:
+    # 18:17 UTC, after the workday in UTC+8. Pull requests keep the shorter corpus.
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+    inputs:
+      fuzz_seconds:
+        description: Bound for the grammar/coroutine/chunk campaign
+        default: '1500'
+      diff_seconds:
+        description: Bound for the typed generated-diff campaign
+        default: '1500'
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-java@v6
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: 'maven'
+    - name: Build checksum-pinned PUC-Rio 5.3.4
+      run: sh tools/prepare_reference.sh
+    - name: Run past the pull-request seed prefix
+      env:
+        FUZZ_SECONDS: ${{ github.event.inputs.fuzz_seconds || '1500' }}
+        DIFF_SECONDS: ${{ github.event.inputs.diff_seconds || '1500' }}
+      run: sh tools/nightly_fuzz.sh
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: nightly-fuzz-${{ github.run_id }}
+        path: reports/fuzz-nightly/
+        if-no-files-found: warn
+        retention-days: 30

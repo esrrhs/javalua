@@ -2243,13 +2243,17 @@ final class Api {
         return 0;
     }
 
-    /** LUA_COMPAT_MODULE leftovers in 5.3 headers — unsupported. */
+    /**
+     * {@code LUA_COMPAT_MODULE} 的 {@code luaL_openlib}。要遍历 {@code luaL_Reg}，
+     * 实现在 {@code luashim.c}，用已有的 {@code lua_*} 拼出来。默认参考库不导出它。
+     */
     static void luaL_openlib(long L, long libname, long l, long nup) {
-        throw new UnsupportedOperationException("luaL_openlib (LUA_COMPAT_MODULE) not implemented");
+        throw new IllegalStateException("luaL_openlib 在 luashim.c 里用别的 lua_* 拼出来，不进 Java");
     }
 
+    /** 同上，{@code luaL_pushmodule} 的 C 侧实现。 */
     static void luaL_pushmodule(long L, long modname, long sizehint) {
-        throw new UnsupportedOperationException("luaL_pushmodule (LUA_COMPAT_MODULE) not implemented");
+        throw new IllegalStateException("luaL_pushmodule 在 luashim.c 里用别的 lua_* 拼出来，不进 Java");
     }
 
     static void luaL_openlibs(long L) {

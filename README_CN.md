@@ -91,6 +91,19 @@ gitignore，按机器现编），开箱用到的是纯 Java 那条路：`io` 走
 `RandomAccessFile` 读写，缺的只是 C 模块加载。测试时可以两条路各自强制：
 `-Djavalua.nonative=true` 假装 shim 装不起来。
 
+`luaL_openlib` 和 `luaL_pushmodule` 会导出，给用 `-DLUA_COMPAT_MODULE` 重编的扩展用
+（`luaL_register` 是 5.1 里指向 `luaL_openlib` 的宏）。默认的 5.3.4 库不导出它们，
+基础库也不因此多出 `module` / `seeall`。`sh tools/test_legacy_module.sh` 用一份
+单独编出来的兼容参考实现，比对一个小型 5.1 风格模块。
+
+## 平台
+
+| 平台 | 纯 Java | 原生 C 模块 | CI 跑什么 |
+|---|---|---|---|
+| Linux x86-64 | 支持 | 支持 | 完整 native/Java 矩阵、覆盖率、扩展闸门、旧模块 |
+| macOS x86-64 / arm64 | 预期可用 | 扩展闸门 | 参考实现、三个固定模块、旧模块 |
+| Windows | CI 未验证 | `native/build.sh` 有分支，未验证 | 无 |
+
 ## 正确性验证
 
 正确性的标准是与真实的 Lua 5.3.4 二进制一致，而不是「看起来像」。针对参考

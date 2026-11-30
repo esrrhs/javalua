@@ -1,8 +1,11 @@
 # Reproducible Lua 5.3.4 differential gates
 
-Requirements: JDK 21, make/C compiler, Python 3, curl, sha256sum, Linux x86-64
-(the binary serializer's fixed ABI), and a `pt_BR.UTF-8` locale for native locale tests.
-No new dependencies or scheduled workflow are needed.
+Requirements: JDK 21, make/C compiler, Python 3, curl, `sha256sum` (or `shasum` on
+macOS), Linux x86-64 for the full matrix (the binary serializer's fixed ABI and
+the `pt_BR.UTF-8` locale tests). macOS CI runs the native extension gate and the
+legacy `luaL_openlib` gate only. `.github/workflows/nightly-fuzz.yml` repeats a
+longer pure-Java campaign past the pull-request seed prefix and uploads failing
+programs; it does not change pull-request gate counts.
 
 ```sh
 sh tools/prepare_reference.sh  # SHA-256 pinned official source AND test archives
@@ -71,6 +74,9 @@ python3 tools/run_bounded.py --seconds 3600 -- ./mvnw -B test \
 
 The `fuzz.seed` offset is added to coroutine base 100000; dump/load artifact names
 use base 200000. Longer campaigns are opt-in and do not weaken normal CI counts.
+`sh tools/nightly_fuzz.sh` is that campaign: grammar seeds `1500..`, typed seeds
+`534064..`, pure Java. A mismatch is copied to `reports/fuzz-nightly/` (gitignored)
+and, on the scheduled run, uploaded as an artifact for 30 days.
 GC remains the existing five named skip allowances, not a new broad exclusion.
 A green finite campaign is evidence for its corpus, **not** proof of equivalence.
 

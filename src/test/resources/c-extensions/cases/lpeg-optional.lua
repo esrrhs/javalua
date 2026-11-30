@@ -1,0 +1,8 @@
+local n = require('lpeg')
+local captured, pos = (n.C(n.P('ab')^-1) * n.Cp()):match('abZ')
+assert(captured == 'ab' and pos == 3)
+local optional = n.P('x')^-1 * n.P('y')
+assert(optional:match('y') == 2)
+assert(optional:match('xy') == 3)
+assert(optional:match('z') == nil)
+print(captured, pos, optional:match('xy'))

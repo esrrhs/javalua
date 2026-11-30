@@ -9,8 +9,10 @@ and JavaLua. Nothing here asserts arbitrary extension compatibility.
 
 Prerequisites: JDK 21+, a C compiler (`CC`, default `cc`), make, Python with
 `tarfile`'s `data` extraction filter (Python >=3.11.8 / >=3.12), Linux or macOS.
-Linux x86-64 is the validated platform; macOS build flags are provided but have
-not been validated by this change. The existing native bridge must be usable.
+Linux x86-64 is the full conformance platform. macOS (the GitHub `macos-latest`
+runner) runs this extension gate and the legacy-module gate; it does not run the
+locale-sensitive full suite. Windows native builds are not validated. The existing
+native bridge must be usable.
 No additional system Lua, luarocks, installed extensions, locale pack or external
 C library is needed. The full native/nonative CI matrix remains unchanged.
 
@@ -47,16 +49,16 @@ only regular files/directories, and live under test resources, not the productio
 artifact. These versions are compatibility
 fixtures, **not application runtime dependencies**.
 
-| Module | Pin | Coverage exercised (5 cases each) |
+| Module | Pin | Coverage exercised (6 cases each) |
 | --- | --- | --- |
-| LPeg | 1.1.0 official release | loader/cache/explicit `luaopen` and missing-symbol error; grammar, folds, substitutions/table captures; C-to-Lua match-time/capture callbacks with multiple results and 600 captures; repeated callback table-error propagation/recovery; non-yieldable C callback boundary |
-| lua-cjson | mpx 2.1.0, `4bc5e917c8cd5fc2f6b217512ef530007529322f` | loader/cache, nested decoding/array encoding/null lightuserdata, binary bytes and 80-KiB string buffers, UTF-16 surrogate decoding, decoder errors/depth limits/recovery, independent C closure/config userdata |
-| LuaFileSystem | v1_8_0 / 1.8.0, `7c6e1b013caec0602ca4796df3b1d7253a2dd258` | loader/cache, real mkdir/files/attributes/touch, C directory iterator and userdata, errno/argument errors, 200 explicit close/use-after-close cycles |
+| LPeg | 1.1.0 official release | loader/cache/explicit `luaopen` and missing-symbol error; grammar, folds, substitutions/table captures; C-to-Lua match-time/capture callbacks with multiple results and 600 captures; repeated callback table-error propagation/recovery; non-yieldable C callback boundary; optional patterns and capture position |
+| lua-cjson | mpx 2.1.0, `4bc5e917c8cd5fc2f6b217512ef530007529322f` | loader/cache, nested decoding/array encoding/null lightuserdata, binary bytes and 80-KiB string buffers, UTF-16 surrogate decoding, decoder errors/depth limits/recovery, independent C closure/config userdata, empty object/array decode and dense array encode |
+| LuaFileSystem | v1_8_0 / 1.8.0, `7c6e1b013caec0602ca4796df3b1d7253a2dd258` | loader/cache, real mkdir/files/attributes/touch, C directory iterator and userdata, errno/argument errors, 200 explicit close/use-after-close cycles, hard link and link count |
 
 For each module we build a `.so` against **stock 5.3.4 headers** and another
 against **our shim headers** (six builds). Both binaries run on **both engines**
-to catch header/ABI drift. Each of 15 scripts runs in main-thread and coroutine
-contexts: **60 differential JUnit cases / 120 engine script executions**.
+to catch header/ABI drift. Each of 18 scripts runs in main-thread and coroutine
+contexts: **72 differential JUnit cases / 144 engine script executions**.
 
 The stock execution must exit zero and reach a per-case completion sentinel. The
 Java execution must return no uncaught error. stdout/error messages are compared
@@ -96,7 +98,7 @@ The script moves its XML from Surefire to that directory, so the suite is presen
 only once in artifacts and is not added to ordinary full-suite XML totals. The script disables
 JaCoCo for its dedicated invocation, leaving the existing native/java execution
 data untouched. It runs 11 Python tooling/negative-control checks as well as the
-60-case integration suite and enforces exactly 60 executed, zero skips/errors.
+72-case integration suite and enforces exactly 72 executed, zero skips/errors.
 
 For an isolated local developer invocation after preparation:
 
@@ -119,12 +121,17 @@ Generated `.so`/source trees are disposable in `target/c-extensions`; fixtures,
 lock file and tests are durable source. Logs plus relocated Surefire XML live in
 `reports/c-extension/latest` (outside `target`, so `mvn clean` does not remove the
 last diagnostic report). Only a fresh report is accepted; the prior gate XML is
-removed before startup. Overall Maven execution is process-tree bounded to 300
+removed before startup. Overall Maven execution is process-tree bounded to 480
 seconds (`C_EXTENSION_SECONDS` override), individual fixture compiles to 120s.
+
+`sh tools/test_legacy_module.sh` is a separate native gate, not one of these 18
+scripts. It builds `target/lua53-compat` with `-DLUA_COMPAT_MODULE` (so the
+default oracle does not gain `module`/`seeall`) and compares `luaL_register`,
+dotted `luaL_pushmodule`, upvalues and a name conflict. Four cases, no skips.
 
 To update a fixture deliberately: obtain the original release archive, review its
 license and source changes, replace its archive and update the recorded checksum
 and revision, then rerun both header variants and review differential results.
-Changing the 15-case corpus also requires intentionally updating the exact count
+Changing the 18-case corpus also requires intentionally updating the exact count
 in the Java factory and report checker. Do not weaken counts or skip a failing
 module just to make the build green.

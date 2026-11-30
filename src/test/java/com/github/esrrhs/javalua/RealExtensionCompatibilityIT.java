@@ -34,7 +34,7 @@ final class RealExtensionCompatibilityIT {
         try (var paths = Files.list(FIXTURES)) {
             cases = paths.filter(p -> p.toString().endsWith(".lua")).sorted().toList();
         }
-        assertEquals(15, cases.size(), "Missing or unregistered upstream fixture case");
+        assertEquals(18, cases.size(), "Missing or unregistered upstream fixture case");
         List<DynamicTest> tests = new ArrayList<>();
         for (String headers : List.of("stock", "shim")) {
             for (String module : List.of("lpeg", "cjson", "lfs")) {
@@ -56,7 +56,7 @@ final class RealExtensionCompatibilityIT {
                 }
             }
         }
-        assertEquals(60, tests.size());
+        assertEquals(72, tests.size());
         return tests;
     }
 

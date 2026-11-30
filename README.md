@@ -96,6 +96,20 @@ pure-Java paths: `io` reads and writes through `RandomAccessFile`, and only C
 module loading is missing. Force either path for testing with
 `-Djavalua.nonative=true`, which pretends the shim failed to load.
 
+`luaL_openlib` and `luaL_pushmodule` are exported for extensions rebuilt with
+`-DLUA_COMPAT_MODULE` (`luaL_register` is the 5.1 macro for `luaL_openlib`).
+The default 5.3.4 library does not export them, and `module` / `seeall` are not
+added to the base library. `sh tools/test_legacy_module.sh` compares a small
+5.1-style module with a separate compat-enabled oracle.
+
+## Platforms
+
+| Platform | Pure Java | Native C modules | What CI runs |
+|---|---|---|---|
+| Linux x86-64 | yes | yes | full native/Java matrix, coverage, extension gate, legacy module |
+| macOS x86-64 / arm64 | expected | extension gate | reference build, three pinned modules, legacy module |
+| Windows | not validated in CI | `native/build.sh` has a case, not validated | nothing |
+
 ## Verification
 
 Correctness means agreeing with a real Lua 5.3.4 binary, not looking similar.

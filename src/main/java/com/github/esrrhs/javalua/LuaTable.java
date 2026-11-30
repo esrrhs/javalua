@@ -414,12 +414,10 @@ public final class LuaTable {
         if (key.tt == Lua.VNUMINT) {
             return getInt(key.i);
         }
-        if (key.tt == Lua.VNUMFLT) {
-            // 整值浮点与整数是同一个键：Lua 5.4.7 实测 t[1.0] 与 t[1] 同一项
-            long[] k = new long[1];
-            if (floatToIntExact(key.n, k)) {
-                return getInt(k[0]);
-            }
+        if (key.tt == Lua.VNUMFLT && LuaValue.equalsExactInteger(key.n, (long) key.n)) {
+            // 整值浮点与整数是同一个键：t[1.0] 与 t[1] 同一项。先判定再截断，
+            // 不分配 long[1]。
+            return getInt((long) key.n);
         }
         return getFromHash(key);
     }
@@ -434,7 +432,34 @@ public final class LuaTable {
         if (Long.compareUnsigned(u, Integer.toUnsignedLong(array.length)) < 0) {
             return array[(int) k - 1];
         }
-        return getFromHash(LuaValue.ofInteger(k));
+        return getIntFromHash(k);
+    }
+
+    /**
+     * 哈希部分的整数键查找。负整数（{@code t[-i]}）每次都走这里；
+     * 不能为了比较再 {@code new} 一个键。
+     */
+    private LuaValue getIntFromHash(long k) {
+        if (nodeSize == 0) {
+            return null;
+        }
+        Node n = node[(int) k & (nodeSize - 1)];
+        while (true) {
+            if (integerKeyEquals(n.key, k)) {
+                return n.val;
+            }
+            if (n.next < 0) {
+                return null;
+            }
+            n = node[n.next];
+        }
+    }
+
+    private static boolean integerKeyEquals(LuaValue key, long k) {
+        if (key.tt == Lua.VNUMINT) {
+            return key.i == k;
+        }
+        return key.tt == Lua.VNUMFLT && LuaValue.equalsExactInteger(key.n, k);
     }
 
     /**
@@ -501,7 +526,12 @@ public final class LuaTable {
     }
 
     public LuaValue get(long k) {
-        return get(LuaValue.ofInteger(k));
+        purgeIfNeeded();
+        LuaValue slot = getInt(k);
+        if (slot == null) {
+            return null;
+        }
+        return isWeak() ? weakUnwrap(slot) : slot;
     }
 
     public LuaValue get(LuaString k) {
@@ -567,6 +597,13 @@ public final class LuaTable {
     }
 
     public void set(long k, LuaValue value) {
+        if (!isWeak()) {
+            long u = k - 1;
+            if (Long.compareUnsigned(u, Integer.toUnsignedLong(array.length)) < 0) {
+                array[(int) k - 1].set(value);
+                return;
+            }
+        }
         set(LuaValue.ofInteger(k), value);
     }
 

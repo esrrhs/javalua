@@ -345,6 +345,11 @@ public final class LuaValue {
         return fltIsExactInt(n) && (long) n == i;
     }
 
+    /** 浮点是否按 F2Ieq 精确等于 {@code k}。表的整数查找用它，避免为键分配对象。 */
+    static boolean equalsExactInteger(double n, long k) {
+        return fltIsExactInt(n) && (long) n == k;
+    }
+
     /** {@code luaV_flttointns} 的 F2Ieq 判据：这个浮点精确等于某个整数吗 */
     private static boolean fltIsExactInt(double n) {
         if (Double.isNaN(n) || Double.isInfinite(n)) {

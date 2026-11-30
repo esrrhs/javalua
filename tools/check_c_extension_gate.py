@@ -10,14 +10,14 @@ def check(path):
     cases = suite.findall("testcase")
     if not suite.get("name", "").endswith(".RealExtensionCompatibilityIT"):
         raise ValueError("wrong test suite")
-    if len(cases) != 60 or int(suite.get("tests", "0")) != 60:
-        raise ValueError(f"expected exactly 60 real module comparisons, got {len(cases)}")
+    if len(cases) != 72 or int(suite.get("tests", "0")) != 72:
+        raise ValueError(f"expected exactly 72 real module comparisons, got {len(cases)}")
     for attr in ("skipped", "failures", "errors"):
         if int(suite.get(attr, "0")) != 0:
             raise ValueError(f"nonzero {attr}")
     if any(c.find(tag) is not None for c in cases for tag in ("skipped", "failure", "error")):
         raise ValueError("skipped or unsuccessful test case")
-    print("real C extension gate: 60 executed, 0 failures/errors/skips")
+    print("real C extension gate: 72 executed, 0 failures/errors/skips")
 
 
 if __name__ == "__main__":
