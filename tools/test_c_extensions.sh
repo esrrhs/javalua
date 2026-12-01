@@ -16,7 +16,7 @@ python3 -m unittest discover -s tools -p test_c_extension_tools.py \
 sh native/build.sh > "$REPORT/shim-build.log" 2>&1
 python3 tools/prepare_c_extensions.py > "$REPORT/module-build.log" 2>&1
 status=0
-python3 tools/run_bounded.py --seconds "${C_EXTENSION_SECONDS:-480}" -- \
+python3 tools/run_bounded.py --seconds "${C_EXTENSION_SECONDS:-720}" -- \
   ./mvnw -B -Dtest=RealExtensionCompatibilityIT -Djacoco.skip=true test \
   > "$REPORT/tests.log" 2>&1 || status=$?
 if [ -f "target/surefire-reports/$XML" ]; then

@@ -1,0 +1,16 @@
+local n = require('socket.core')
+local t = assert(n.tcp())
+assert(type(t) == 'userdata' and getmetatable(t) ~= nil)
+assert(t:settimeout(0.05) == 1)
+t:close()
+local u = assert(n.udp())
+assert(type(u) == 'userdata' and getmetatable(u) ~= nil)
+u:close()
+local t4 = n.tcp4 and n.tcp4()
+if t4 then
+  assert(type(t4) == 'userdata')
+  t4:close()
+end
+local now = n.gettime()
+assert(type(now) == 'number' and now > 0)
+print(type(n.tcp()), type(n.udp()), type(n.gettime()), type(n.tcp4), type(n.udp4))

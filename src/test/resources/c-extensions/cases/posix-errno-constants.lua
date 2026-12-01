@@ -1,0 +1,6 @@
+local n = require('posix.errno')
+assert(n.ENOENT ~= n.EINVAL)
+assert(type(n.E2BIG) == 'number' and type(n.EEXIST) == 'number')
+assert(type(n.EPIPE) == 'number' and type(n.EIO) == 'number')
+print(n.E2BIG, n.ENOENT, n.EACCES, n.EPERM, n.EINVAL, n.EEXIST, n.EPIPE)
+print(n.EWOULDBLOCK, n.EAGAIN, n.EWOULDBLOCK == n.EAGAIN)

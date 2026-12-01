@@ -75,7 +75,7 @@ jobs:
         fi
     - name: Real upstream C extension compatibility
       if: matrix.mode == 'native'
-      timeout-minutes: 10
+      timeout-minutes: 15
       run: sh tools/test_c_extensions.sh
     - name: Legacy luaL_openlib module
       if: matrix.mode == 'native'
@@ -116,7 +116,7 @@ jobs:
       timeout-minutes: 25
       run: |
         set -eu
-        C_EXTENSION_SECONDS=700 sh tools/test_c_extensions.sh
+        C_EXTENSION_SECONDS=900 sh tools/test_c_extensions.sh
         sh tools/test_legacy_module.sh
     - uses: actions/upload-artifact@v7
       if: always()

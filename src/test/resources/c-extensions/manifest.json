@@ -1,5 +1,7 @@
 {
   "format": 1,
+  "case_count": 54,
+  "test_count": 216,
   "modules": [
     {
       "module": "lpeg",
@@ -52,6 +54,132 @@
         "_FILE_OFFSET_BITS=64"
       ],
       "revision": "7c6e1b013caec0602ca4796df3b1d7253a2dd258"
+    },
+    {
+      "module": "bit",
+      "version": "1.0.4",
+      "archive": "LuaBitOp-1.0.4.tar.gz",
+      "sha256": "adc32785579fc62f7736881332f70f50fe168b2ae8d0ddb741ff018a76f48c80",
+      "url": "https://bitop.luajit.org/download/LuaBitOp-1.0.4.tar.gz",
+      "directory": "LuaBitOp-1.0.4",
+      "license": "MIT, bit.c and README",
+      "sources": [
+        "bit.c"
+      ],
+      "defines": [],
+      "revision": "official LuaBitOp 1.0.4 release archive"
+    },
+    {
+      "module": "mime.core",
+      "version": "3.1.0 (mime 1.0.3)",
+      "archive": "luasocket-3.1.0.tar.gz",
+      "sha256": "bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e",
+      "url": "https://codeload.github.com/lunarmodules/luasocket/tar.gz/refs/tags/v3.1.0",
+      "directory": "luasocket-3.1.0",
+      "license": "MIT, LICENSE",
+      "sources": [
+        "src/mime.c",
+        "src/compat.c"
+      ],
+      "defines": [],
+      "output": "mime/core.so",
+      "revision": "95b7efa9da506ef968c1347edf3fc56370f0deed"
+    },
+    {
+      "module": "socket.core",
+      "version": "3.1.0 (socket 3.0.0)",
+      "archive": "luasocket-3.1.0.tar.gz",
+      "sha256": "bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e",
+      "url": "https://codeload.github.com/lunarmodules/luasocket/tar.gz/refs/tags/v3.1.0",
+      "directory": "luasocket-3.1.0",
+      "license": "MIT, LICENSE",
+      "sources": [
+        "src/luasocket.c",
+        "src/timeout.c",
+        "src/buffer.c",
+        "src/io.c",
+        "src/auxiliar.c",
+        "src/compat.c",
+        "src/options.c",
+        "src/inet.c",
+        "src/usocket.c",
+        "src/except.c",
+        "src/select.c",
+        "src/tcp.c",
+        "src/udp.c"
+      ],
+      "defines": [],
+      "darwin_defines": [
+        "UNIX_HAS_SUN_LEN"
+      ],
+      "output": "socket/core.so",
+      "revision": "95b7efa9da506ef968c1347edf3fc56370f0deed"
+    },
+    {
+      "module": "posix.ctype",
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "sources": [
+        "ext/posix/ctype.c"
+      ],
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "output": "posix/ctype.so",
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95"
+    },
+    {
+      "module": "posix.fnmatch",
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "sources": [
+        "ext/posix/fnmatch.c"
+      ],
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "output": "posix/fnmatch.so",
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95"
+    },
+    {
+      "module": "posix.errno",
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "sources": [
+        "ext/posix/errno.c"
+      ],
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "output": "posix/errno.so",
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95"
     }
   ]
 }

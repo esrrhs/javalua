@@ -1,0 +1,6 @@
+local n = require('posix.fnmatch')
+assert(n.fnmatch('a*b', 'axxb', n.FNM_PATHNAME) == 0)
+assert(n.fnmatch('a/b', 'a/b', n.FNM_PATHNAME) == 0)
+assert(n.fnmatch('*.txt', 'x.txt', n.FNM_PERIOD) == 0)
+assert(n.fnmatch('a*b', 'axxb', 0) == 0)
+print(n.fnmatch('a*b', 'axxb', n.FNM_PATHNAME), n.fnmatch('*.txt', 'x.txt', n.FNM_PERIOD))

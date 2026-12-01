@@ -1,0 +1,8 @@
+local n = require('bit')
+assert(select('#', n.band(1, 2)) == 1)
+assert(select('#', n.tohex(1)) == 1)
+assert(math.type(n.band(7, 3)) == 'integer')
+local path = assert(package.searchpath('bit', package.cpath))
+local again = assert(package.loadlib(path, 'luaopen_bit'))()
+assert(again.band(8, 8) == 8)
+print(select('#', n.bor(1, 2, 4)), math.type(n.bnot(0)), again.band(15, 1))

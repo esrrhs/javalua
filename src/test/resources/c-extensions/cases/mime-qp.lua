@@ -1,0 +1,6 @@
+local n = require('mime.core')
+assert(n.qp('hello') == 'hello')
+assert(n.qp('a=b') == 'a=3Db')
+assert(n.qp('caf\xc3\xa9') == 'caf=C3=A9')
+assert(n.unqp('a=3Db') == 'a=b')
+print(n.qp('hello'), n.qp('a=b'), n.qp('caf\xc3\xa9'), n.unqp('a=3Db'))

@@ -1,0 +1,8 @@
+local n = require('mime.core')
+assert(n.unb64('aGVsbG8=') == 'hello')
+assert(select(2, n.unb64('aGVsbG8=')) == nil)
+local part, rest = n.unb64('aGVsbG')
+assert(part == 'hel' and rest == nil)
+local encoded = n.b64(string.rep('Z', 99))
+assert(n.unb64(encoded) == string.rep('Z', 99) or #n.unb64(encoded) >= 96)
+print(n.unb64('aGVsbG8='), part, rest, #tostring(encoded))

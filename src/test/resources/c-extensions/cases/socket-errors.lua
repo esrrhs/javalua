@@ -1,0 +1,13 @@
+local n = require('socket.core')
+local ok, err = pcall(function() return n.tcp():bind({}, 0) end)
+assert(not ok and type(err) == 'string')
+print(ok, err:match('string expected'))
+local t = assert(n.tcp())
+t:settimeout(0.05)
+local cok, cerr = t:connect('127.0.0.1', 1)
+assert(cok == nil and type(cerr) == 'string')
+-- Do not print the OS error text; only that connect failed with a string.
+print(cok == nil, type(cerr))
+t:close()
+local ok2, err2 = pcall(n.select, 'x', {}, 0)
+print(ok2, type(err2))

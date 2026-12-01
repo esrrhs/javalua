@@ -23,8 +23,8 @@ sh tools/prepare_reference.sh
 sh tools/test_c_extensions.sh
 ```
 
-The extension gate itself has **no network downloads**. Three original archives
-(~180 kB total) are checked in under `src/test/resources/c-extensions/upstream`.
+The extension gate itself has **no network downloads**. Six original archives
+(714,729 bytes) are checked in under `src/test/resources/c-extensions/upstream`.
 Every invocation verifies *all* SHA256 hashes before extraction/compilation. No
 fallback, system-installed module, toy implementation, assume/skip or conditional
 module omission is allowed. Missing archive, bad checksum, wrong/missing oracle,
@@ -44,9 +44,9 @@ original notices; readable MIT notices are also in `licenses/`. The cjson archiv
 additionally retains David Gay/Lucent notices in `dtoa.c`/`g_fmt.c`; this build uses
 upstream `fpconv.c`, not those optional files. The bundled RFC 4627 text retains
 its Internet Society/IETF copyright notice; it is not compiled. The original
-archives total exactly 180,363 bytes (580,373 bytes of expanded files), contain
-only regular files/directories, and live under test resources, not the production
-artifact. These versions are compatibility
+archives total exactly 714,729 bytes (3,391,551 bytes of expanded files across
+439 regular files), contain only regular files/directories, and live under test
+resources, not the production artifact. These versions are compatibility
 fixtures, **not application runtime dependencies**.
 
 | Module | Pin | Coverage exercised (6 cases each) |
@@ -54,11 +54,19 @@ fixtures, **not application runtime dependencies**.
 | LPeg | 1.1.0 official release | loader/cache/explicit `luaopen` and missing-symbol error; grammar, folds, substitutions/table captures; C-to-Lua match-time/capture callbacks with multiple results and 600 captures; repeated callback table-error propagation/recovery; non-yieldable C callback boundary; optional patterns and capture position |
 | lua-cjson | mpx 2.1.0, `4bc5e917c8cd5fc2f6b217512ef530007529322f` | loader/cache, nested decoding/array encoding/null lightuserdata, binary bytes and 80-KiB string buffers, UTF-16 surrogate decoding, decoder errors/depth limits/recovery, independent C closure/config userdata, empty object/array decode and dense array encode |
 | LuaFileSystem | v1_8_0 / 1.8.0, `7c6e1b013caec0602ca4796df3b1d7253a2dd258` | loader/cache, real mkdir/files/attributes/touch, C directory iterator and userdata, errno/argument errors, 200 explicit close/use-after-close cycles, hard link and link count |
+| LuaBitOp | 1.0.4 official release | loader/cache/explicit `luaopen`; 32-bit band/bor/bxor/bnot and rotates; arithmetic/logical shifts including shift counts masked to 5 bits; `tohex` width/case, float argument conversion, `bswap`/`tobit`; argument-error recovery |
+| LuaSocket `mime.core` | lunarmodules 3.1.0, `95b7efa9da506ef968c1347edf3fc56370f0deed` | loader/cache/explicit `luaopen_mime_core`; incremental Base64 including leftover input; Base64 decode; quoted-printable; `luaL_Buffer` filters (`qpwrp`, `eol`, `dot`, `wrp`) and dual return values; argument-error recovery |
+| LuaSocket `socket.core` | lunarmodules 3.1.0, same archive | loader/cache/explicit `luaopen_socket_core`; TCP/UDP userdata and `gettime`; bind/getsockname on `127.0.0.1:0`; `select` with a zero timeout; loopback listen/connect/accept/send/receive; argument and failed-connect errors (no external network) |
+| luaposix `posix.ctype` | v39, `71638fb00c93a38d64daeccdeecedf2a44498006` | loader/cache/explicit `luaopen_posix_ctype`; `isgraph`/`isprint` classification; first-character-only string handling; argument and arity errors; repeated error recovery |
+| luaposix `posix.fnmatch` | v39, same archive | loader/cache and FNM_* constants; basic and flag-controlled matching; argument errors; recovery |
+| luaposix `posix.errno` | v39, same archive | loader/cache and well-known errno constants; `set_errno`/`errno` strerror lookup with `LC_ALL=C`; lookup-by-number; argument errors; recovery |
 
-For each module we build a `.so` against **stock 5.3.4 headers** and another
-against **our shim headers** (six builds). Both binaries run on **both engines**
-to catch header/ABI drift. Each of 18 scripts runs in main-thread and coroutine
-contexts: **72 differential JUnit cases / 144 engine script executions**.
+For each listed artifact we build a `.so` against **stock 5.3.4 headers** and another
+against **our shim headers** (eighteen builds). Dotted module names are written as
+`mime/core.so`, `socket/core.so` and `posix/*.so` so `require` with `package.cpath`
+`?.so` finds them. Both binaries run on **both engines** to catch header/ABI drift.
+Each of 54 scripts runs in main-thread and coroutine contexts: **216 differential
+JUnit cases / 432 engine script executions**.
 
 The stock execution must exit zero and reach a per-case completion sentinel. The
 Java execution must return no uncaught error. stdout/error messages are compared
@@ -67,12 +75,19 @@ Assertions also check meaningful behavior, return arity/types and recovery, so
 "both engines failed the same way" cannot pass. String-key traversal order and
 random addresses are not printed. `LC_ALL=C` is set for reproducible error text.
 
-This does **not** establish support for LuaSocket/LuaSec/POSIX libraries, modules
-that access Lua's private structs, other Lua ABIs, arbitrary module releases,
-Windows, allocator replacement, finalizer/GC timing, cross-C-frame continuations,
-thread safety or all functions of even these three modules. Those are untested or
-outside this gate's scope, not silently classified as compatible. Resources in
-LFS cases are explicitly closed; GC conformance is intentionally not tested.
+This does **not** establish support for LuaSec, the rest of LuaSocket (HTTP, SMTP,
+FTP, Unix/serial modules, or anything that talks to a remote host), the rest of
+luaposix (`fork`, signals, `unistd` process control, and other submodules),
+modules that access Lua's private structs, other Lua ABIs, arbitrary module
+releases, Windows, allocator replacement, finalizer/GC timing, cross-C-frame
+continuations, thread safety, or all functions of even these pinned artifacts.
+LuaSec is omitted because it needs a host OpenSSL/LibreSSL at compile and run
+time, and those versions differ across Linux and macOS runners; a mandatory
+no-skip gate cannot depend on that. Those gaps are untested or outside this
+gate's scope, not silently classified as compatible. Socket cases use only
+loopback or fail locally; they do not perform DNS or external I/O. Resources in
+LFS and socket cases are explicitly closed; GC conformance is intentionally not
+tested.
 
 ## CI wiring
 
@@ -87,7 +102,7 @@ check in the **native** `conformance` matrix lane, before diagnostics upload:
 ```yaml
 - name: Real upstream C extension compatibility
   if: matrix.mode == 'native'
-  timeout-minutes: 8
+  timeout-minutes: 15
   run: sh tools/test_c_extensions.sh
 ```
 
@@ -98,7 +113,7 @@ The script moves its XML from Surefire to that directory, so the suite is presen
 only once in artifacts and is not added to ordinary full-suite XML totals. The script disables
 JaCoCo for its dedicated invocation, leaving the existing native/java execution
 data untouched. It runs 11 Python tooling/negative-control checks as well as the
-72-case integration suite and enforces exactly 72 executed, zero skips/errors.
+216-case integration suite and enforces exactly 216 executed, zero skips/errors.
 
 For an isolated local developer invocation after preparation:
 
@@ -121,10 +136,10 @@ Generated `.so`/source trees are disposable in `target/c-extensions`; fixtures,
 lock file and tests are durable source. Logs plus relocated Surefire XML live in
 `reports/c-extension/latest` (outside `target`, so `mvn clean` does not remove the
 last diagnostic report). Only a fresh report is accepted; the prior gate XML is
-removed before startup. Overall Maven execution is process-tree bounded to 480
+removed before startup. Overall Maven execution is process-tree bounded to 720
 seconds (`C_EXTENSION_SECONDS` override), individual fixture compiles to 120s.
 
-`sh tools/test_legacy_module.sh` is a separate native gate, not one of these 18
+`sh tools/test_legacy_module.sh` is a separate native gate, not one of these 54
 scripts. It builds `target/lua53-compat` with `-DLUA_COMPAT_MODULE` (so the
 default oracle does not gain `module`/`seeall`) and compares `luaL_register`,
 dotted `luaL_pushmodule`, upvalues and a name conflict. Four cases, no skips.
@@ -132,6 +147,6 @@ dotted `luaL_pushmodule`, upvalues and a name conflict. Four cases, no skips.
 To update a fixture deliberately: obtain the original release archive, review its
 license and source changes, replace its archive and update the recorded checksum
 and revision, then rerun both header variants and review differential results.
-Changing the 18-case corpus also requires intentionally updating the exact count
+Changing the 54-case corpus also requires intentionally updating the exact count
 in the Java factory and report checker. Do not weaken counts or skip a failing
 module just to make the build green.
