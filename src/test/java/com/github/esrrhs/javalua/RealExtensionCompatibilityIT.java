@@ -34,11 +34,15 @@ final class RealExtensionCompatibilityIT {
         try (var paths = Files.list(FIXTURES)) {
             cases = paths.filter(p -> p.toString().endsWith(".lua")).sorted().toList();
         }
-        assertEquals(18, cases.size(), "Missing or unregistered upstream fixture case");
+        assertEquals(54, cases.size(), "Missing or unregistered upstream fixture case");
         List<DynamicTest> tests = new ArrayList<>();
+        List<String> artifacts = List.of(
+                "lpeg.so", "cjson.so", "lfs.so", "bit.so",
+                "mime/core.so", "socket/core.so",
+                "posix/ctype.so", "posix/fnmatch.so", "posix/errno.so");
         for (String headers : List.of("stock", "shim")) {
-            for (String module : List.of("lpeg", "cjson", "lfs")) {
-                assertTrue(Files.isRegularFile(MODULES.resolve(headers).resolve(module + ".so")),
+            for (String artifact : artifacts) {
+                assertTrue(Files.isRegularFile(MODULES.resolve(headers).resolve(artifact)),
                         "Run python3 tools/prepare_c_extensions.py first");
             }
             for (Path fixture : cases) {
@@ -56,7 +60,7 @@ final class RealExtensionCompatibilityIT {
                 }
             }
         }
-        assertEquals(72, tests.size());
+        assertEquals(216, tests.size());
         return tests;
     }
 

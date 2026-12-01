@@ -236,6 +236,6 @@ See [the differential testing guide](tools/DIFFERENTIAL_TESTING.md) for the exac
 
 ## 嵌入与持续验证工具
 
-- [真实 C 扩展兼容闸门](tools/C_EXTENSION_TESTING.md)：固定 LPeg、lua-cjson、LuaFileSystem 样本，不代表任意扩展均兼容。
+- [真实 C 扩展兼容闸门](tools/C_EXTENSION_TESTING.md)：固定 LPeg、lua-cjson、LuaFileSystem、LuaBitOp、LuaSocket（`mime.core`/`socket.core`）和 luaposix（`posix.ctype`/`fnmatch`/`errno`）样本，不代表任意扩展均兼容。
 - [性能诊断工具](benchmark/performance/README.md)：带结果校验的微基准驱动与 JFR 采样说明。
 - [可选嵌入资源限制](tools/EMBEDDING_CONTROLS.md)：协程共享预算、超时/取消、全新受限库环境；不是安全沙箱。

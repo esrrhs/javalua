@@ -1,0 +1,6 @@
+local n = require('posix.fnmatch')
+assert(n.fnmatch('a*b', 'axxb') == 0)
+assert(n.fnmatch('a*b', 'xxx') == n.FNM_NOMATCH)
+assert(n.fnmatch('a?b', 'axb') == 0)
+assert(n.fnmatch('a?b', 'ab') == n.FNM_NOMATCH)
+print(n.fnmatch('a*b', 'axxb'), n.fnmatch('a*b', 'xxx'), n.fnmatch('a?b', 'axb'))

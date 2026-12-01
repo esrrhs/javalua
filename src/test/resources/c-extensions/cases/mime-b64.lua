@@ -1,0 +1,15 @@
+local n = require('mime.core')
+local function b64(input, extra)
+  local a, b = n.b64(input, extra)
+  return a, b
+end
+assert(b64('hello') == 'aGVsbG8=' and select('#', n.b64('hello')) == 2)
+assert(select(2, n.b64('hello')) == nil)
+assert(b64('a') == 'YQ==')
+assert(b64('ab') == 'YWI=')
+assert(b64('abc') == 'YWJj')
+local part, rest = n.b64('hel', 'lo')
+assert(part == 'aGVs' and rest == 'lo')
+assert(n.b64(nil) == nil)
+assert(n.b64(1) == 'MQ==')
+print(n.b64('hello'), n.b64('abc'), part, rest, n.b64(1))

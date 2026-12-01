@@ -1,0 +1,16 @@
+local n = require('bit')
+for i = 1, 50 do
+  assert(not pcall(n.band))
+  assert(n.band(1, 3) == 1)
+end
+local ok, err = pcall(n.band)
+assert(not ok and type(err) == 'string')
+print(ok, err)
+ok, err = pcall(n.band, 'x')
+print(ok, err)
+ok, err = pcall(n.tohex, 1, 'x')
+print(ok, err)
+ok, err = pcall(n.lshift)
+print(ok, err)
+ok, err = pcall(n.bnot)
+print(ok, err)

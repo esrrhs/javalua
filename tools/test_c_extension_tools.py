@@ -20,8 +20,8 @@ class GateTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.xml = Path(self.tmp.name) / "report.xml"
         self.suite = ET.Element("testsuite", name="com.github.esrrhs.javalua.RealExtensionCompatibilityIT",
-                                tests="72", skipped="0", failures="0", errors="0")
-        for i in range(72):
+                                tests="216", skipped="0", failures="0", errors="0")
+        for i in range(216):
             ET.SubElement(self.suite, "testcase", name=str(i))
 
     def check(self):
@@ -76,15 +76,18 @@ class PreparationTests(unittest.TestCase):
             context.start()
             self.addCleanup(context.stop)
 
-    def test_pinned_archives_and_six_dual_header_compiles(self):
+    def test_pinned_archives_and_dual_header_compiles(self):
+        manifest = json.loads((Path(__file__).resolve().parent.parent
+                              / "src/test/resources/c-extensions/manifest.json").read_text())
+        expected = len(manifest["modules"]) * 2
         with patch.object(prepare.subprocess, "check_output", return_value=b"Lua 5.3.4 oracle"), \
              patch.object(prepare.subprocess, "run") as compiler, \
              contextlib.redirect_stdout(io.StringIO()):
             prepare.main()
-        self.assertEqual(6, compiler.call_count)
+        self.assertEqual(expected, compiler.call_count)
         includes = [call.args[0][call.args[0].index("-I") + 1] for call in compiler.call_args_list]
-        self.assertEqual(3, includes.count(str(self.root / "native/lua")))
-        self.assertEqual(3, includes.count(str(self.root / "target/lua53/src")))
+        self.assertEqual(len(manifest["modules"]), includes.count(str(self.root / "native/lua")))
+        self.assertEqual(len(manifest["modules"]), includes.count(str(self.root / "target/lua53/src")))
 
     def test_compile_failure_is_fatal(self):
         with patch.object(prepare.subprocess, "check_output", return_value=b"Lua 5.3.4 oracle"), \
