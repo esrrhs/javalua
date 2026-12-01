@@ -11,12 +11,16 @@ consistency job 静默没跑」。所以每次跑完都要把 surefire 的 XML �
 
 用法：
 
-    tools/check_ci_gates.py <最少执行用例数> [--nonative] [--dir=target/surefire-reports]
+    tools/check_ci_gates.py <最少执行用例数> [--nonative] [--profile=windows-portable] [--dir=target/surefire-reports]
 
 * `<最少执行用例数>`：本轮必须**执行**（非 skip）的用例总数下限。
 * `--nonative`：这是 `-Djavalua.nonative=true` 那一遍。C API 那批用例
   在没有 native 层时是零用例返回的（不是 skip，是根本没有 dynamic test），
   所以那些类不要求出现。
+* `--profile=windows-portable`：Windows CI 只跑
+  `tools/windows_portable_tests.txt` 里那些不依赖 Unix shell / luashim
+  的类。要求名单上每一类都执行过，不再套 Linux 全量名单和那 5 条 GC
+  跳过白名单。
 """
 
 import glob
@@ -83,6 +87,20 @@ ALLOWED_SKIPS = {
 }
 
 
+def windows_portable_classes():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "windows_portable_tests.txt")
+    names = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                names.append(line)
+    if not names:
+        die("windows_portable_tests.txt 是空的")
+    return names
+
+
 def summarize(reports_dir):
     files = sorted(glob.glob(os.path.join(reports_dir, "TEST-*.xml")))
     if not files:
@@ -115,9 +133,14 @@ def die(msg):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
-        die("用法: check_ci_gates.py <最少执行用例数> [--nonative] [--dir=...]")
+        die("用法: check_ci_gates.py <最少执行用例数> [--nonative] "
+            "[--profile=windows-portable] [--dir=...]")
     min_tests = int(args[0])
     nonative = "--nonative" in sys.argv
+    profiles = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--profile=")]
+    profile = profiles[0] if profiles else ""
+    if profile not in ("", "windows-portable"):
+        die("未知 profile: %s" % profile)
     dirs = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--dir=")]
     reports_dir = dirs[0] if dirs else "target/surefire-reports"
 
@@ -133,30 +156,45 @@ def main():
             "（检查 LUA53_BIN / FKDUMP_BIN / TBLSTRUCT_BIN / LUA53_TESTS"
             " 是否透传）" % (executed, min_tests))
 
-    missing = [c for c in ALWAYS_REQUIRED if per_class.get(c, (0, 0, 0))[0]
-               - per_class.get(c, (0, 0, 0))[1] <= 0]
-    if not nonative:
-        missing += [c for c in NATIVE_REQUIRED
-                    if per_class.get(c, (0, 0, 0))[0]
-                    - per_class.get(c, (0, 0, 0))[1] <= 0]
+    if profile == "windows-portable":
+        required = windows_portable_classes()
+        missing = [c for c in required if per_class.get(c, (0, 0, 0))[0]
+                   - per_class.get(c, (0, 0, 0))[1] <= 0]
+        extras = [c for c in per_class if c not in set(required)]
+        if extras:
+            die("Windows portable 名单外还跑了这些类: %s" % ", ".join(sorted(extras)))
+        factory = {"FuzzTest": 3, "GeneratedDiffTest": 64}
+    else:
+        missing = [c for c in ALWAYS_REQUIRED if per_class.get(c, (0, 0, 0))[0]
+                   - per_class.get(c, (0, 0, 0))[1] <= 0]
+        if not nonative:
+            missing += [c for c in NATIVE_REQUIRED
+                        if per_class.get(c, (0, 0, 0))[0]
+                        - per_class.get(c, (0, 0, 0))[1] <= 0]
+        factory = {"FuzzTest": 3, "GeneratedDiffTest": 64, "UpstreamSuiteTest": 21}
     # Dynamic factories can silently return too few cases without a skipped marker.
-    for cls, minimum in {"FuzzTest": 3, "GeneratedDiffTest": 64, "UpstreamSuiteTest": 21}.items():
+    for cls, minimum in factory.items():
         t, s, _ = per_class.get(cls, (0, 0, 0))
         if t - s < minimum:
             missing.append("%s (need >= %d executed)" % (cls, minimum))
     if missing:
         die("这些闸门类一条用例都没执行: %s" % ", ".join(sorted(set(missing))))
 
-    # 跳过白名单：5.3.4 重对准固定 5 条（见 ALLOWED_SKIPS）。参考环境齐全时
-    # 不应再出现 CodegenTest/TableStructTest 因缺二进制而跳过；多出来的跳过
-    # 说明有闸门整片没接通。
-    unexpected = [n for n in skipped_names if n not in ALLOWED_SKIPS]
-    if unexpected:
-        die("出现未登记的跳过 %d 条（允许的是 5.3.4 固定 %d 条）：%s"
-            % (len(unexpected), len(ALLOWED_SKIPS), ", ".join(unexpected)))
-    if skipped > len(ALLOWED_SKIPS):
-        die("跳过了 %d 条用例，超过允许的 %d 条（%s）"
-            % (skipped, len(ALLOWED_SKIPS), ", ".join(sorted(ALLOWED_SKIPS))))
+    if profile == "windows-portable":
+        if skipped_names:
+            die("Windows portable 套件出现跳过 %d 条（参考实现应已备齐）: %s"
+                % (len(skipped_names), ", ".join(skipped_names)))
+    else:
+        # 跳过白名单：5.3.4 重对准固定 5 条（见 ALLOWED_SKIPS）。参考环境齐全时
+        # 不应再出现 CodegenTest/TableStructTest 因缺二进制而跳过；多出来的跳过
+        # 说明有闸门整片没接通。
+        unexpected = [n for n in skipped_names if n not in ALLOWED_SKIPS]
+        if unexpected:
+            die("出现未登记的跳过 %d 条（允许的是 5.3.4 固定 %d 条）：%s"
+                % (len(unexpected), len(ALLOWED_SKIPS), ", ".join(unexpected)))
+        if skipped > len(ALLOWED_SKIPS):
+            die("跳过了 %d 条用例，超过允许的 %d 条（%s）"
+                % (skipped, len(ALLOWED_SKIPS), ", ".join(sorted(ALLOWED_SKIPS))))
 
     print("闸门自检通过。")
 

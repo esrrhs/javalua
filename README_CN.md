@@ -101,8 +101,8 @@ gitignore，按机器现编），开箱用到的是纯 Java 那条路：`io` 走
 | 平台 | 纯 Java | 原生 C 模块 | CI 跑什么 |
 |---|---|---|---|
 | Linux x86-64 | 支持 | 支持 | 完整 native/Java 矩阵、覆盖率、扩展闸门、旧模块 |
-| macOS x86-64 / arm64 | 预期可用 | 扩展闸门 | 参考实现、三个固定模块、旧模块 |
-| Windows | CI 未验证 | `native/build.sh` 有分支，未验证 | 无 |
+| macOS x86-64 / arm64 | 支持 | 支持 | 完整 native/Java 矩阵、扩展闸门、旧模块（覆盖率仍只合并 Linux 产物） |
+| Windows x86-64 | 可移植的语言/VM/标准库子集 | 不构建 | MinGW PUC-Rio 5.3.4 参考实现 + 纯 Java 可移植用例；见下方说明 |
 
 ## 正确性验证
 
@@ -118,14 +118,27 @@ gitignore，按机器现编），开箱用到的是纯 Java 那条路：`io` 走
 4. **覆盖率** —— JaCoCo 行覆盖率，按<b>两条 `io` 路径合并</b>后的数据统计，
    不得低于 90%。
 
-CI 分为三个 job：`Build (JDK 21)`、`Conformance (against lua5.3)` 和
-`Static analysis`。其中 conformance job 会从源码构建 Lua 5.3.4、`fkdump`
-字节码转储器和 `luashim`，再生成一个逗号小数点的 locale（`pt_BR`——没有它
-那批 locale 用例全绿却什么都没测），然后<b>把全量测试跑两遍</b>：一遍带
-shim，一遍加 `-Djavalua.nonative=true` 走纯 Java 的 `io` 路径，两条都要与
-参考实现逐字节一致。每一遍之后紧跟一次 `tools/check_ci_gates.py`，某个闸门
-类<b>一条用例都没建</b>时直接判失败；两遍的执行数据追加进同一个
-`jacoco.exec`，90% 那条线最后对着合并后的文件卡一次。
+CI 定义在 `.github/workflows/maven.yml`。打包 job 会在 Linux、macOS 和
+Windows 上各跑一次。Linux 的 conformance job 会从源码构建 Lua 5.3.4、
+`fkdump` 字节码转储器和 `luashim`，再生成一个逗号小数点的 locale（`pt_BR`
+——没有它那批 locale 用例全绿却什么都没测），然后<b>把全量测试跑两遍</b>：
+一遍带 shim，一遍加 `-Djavalua.nonative=true` 走纯 Java 的 `io` 路径，两条
+都要与参考实现逐字节一致。每一遍之后紧跟一次 `tools/check_ci_gates.py`，
+某个闸门类<b>一条用例都没建</b>时直接判失败。覆盖率 job 只合并这两份
+Linux 的 `jacoco.exec`，并卡住 90% 那条线。`macos-latest` 上跑同样的
+native + 纯 Java 全量矩阵，native 车道还包含 C 扩展闸门和旧模块闸门；它
+要求 runner 上已经有 `pt_BR` locale（macOS 没有 `locale-gen`）。覆盖率
+不从 macOS 产物合并。
+
+Windows CI 用 MinGW 编一份 PUC-Rio 5.3.4 参考实现，并按
+`tools/windows_portable_tests.txt` 在 `-Djavalua.nonative=true` 下跑可移植
+的语言、VM、字节码和标准库用例。它<b>不</b>编译 `luashim`，也不跑
+`package.loadlib` / 真实 C 模块闸门：shim 仍依赖 POSIX 的 `dlopen`、
+`posix_spawn`、`waitpid` 和 `newlocale`。JavaLua 的 `os.execute` /
+`io.popen` 始终拉起 `sh -c`，而 Windows 上的官方 Lua 走 `cmd.exe`，所以
+`IoLibTest`、`OsLibTest`、`RuntimeTest`、`PackageLibTest` 和上游套件留在
+Linux/macOS，以免因已知的进程模型差异把 Windows job 打红。静态分析和
+性能 harness job 仍只在 Linux 上跑。
 
 ### 已知差异
 

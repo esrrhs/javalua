@@ -1,0 +1,48 @@
+# Language, VM, bytecode and stdlib classes that can run differentially on
+# Windows without a Unix shell, signals, chmod, or a compiled luashim.
+# JavaLua's os.execute / io.popen always spawn `sh -c`; stock Windows Lua uses
+# cmd.exe, so IoLibTest, OsLibTest, RuntimeTest, PackageLibTest and the
+# upstream suite stay Linux/macOS-only. luashim itself is still POSIX
+# (dlopen, posix_spawn, waitpid, newlocale), so native JNI / package.loadlib
+# is not part of this list.
+ArithGridTest
+ArithTest
+BinaryChunkTest
+CallbackBoundaryDiffTest
+ChunkIdTest
+ClosureTest
+CodegenTest
+ContinuationRecoveryTest
+ControlFlowUpvalueDiffTest
+CoreSemantics534Test
+CoroutineTest
+DebugGridTest
+DumpTest
+ExecutionModeTest
+FormatGridTest
+FuzzTest
+GeneratedDiffTest
+LexerTest
+LibraryCallbackTest
+LifecycleAndEdgeTest
+LoadTest
+LuaLibsTest
+LuaStringTest
+LuaTableTest
+LuaValueTest
+MathLibTest
+MetamethodTest
+NumberGridTest
+OpCodeTest
+PackTest
+ParserTest
+PatternGridTest
+SemanticWitnessTest
+Smoke534Test
+StdlibBytecodeDiffTest
+StringLibTest
+StringPoolTest
+SyntaxE2eTest
+TableLibTest
+TableStructTest
+Utf8LibTest

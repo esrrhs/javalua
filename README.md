@@ -107,8 +107,8 @@ added to the base library. `sh tools/test_legacy_module.sh` compares a small
 | Platform | Pure Java | Native C modules | What CI runs |
 |---|---|---|---|
 | Linux x86-64 | yes | yes | full native/Java matrix, coverage, extension gate, legacy module |
-| macOS x86-64 / arm64 | expected | extension gate | reference build, three pinned modules, legacy module |
-| Windows | not validated in CI | `native/build.sh` has a case, not validated | nothing |
+| macOS x86-64 / arm64 | yes | yes | full native/Java matrix, extension gate, legacy module (coverage still merged from Linux only) |
+| Windows x86-64 | portable language/VM/stdlib subset | not built | MinGW PUC-Rio 5.3.4 oracle + pure-Java portable tests; see notes below |
 
 ## Verification
 
@@ -125,15 +125,30 @@ Four gates run against a reference build:
 4. **Coverage** — JaCoCo line coverage, measured over both `io` paths
    together, must stay at or above 90%.
 
-CI has three jobs: `Build (JDK 21)`, `Conformance (against lua5.3)`, and
-`Static analysis`. The conformance job builds Lua 5.3.4, the `fkdump` bytecode
-dumper and `luashim` from source, generates a comma-decimal locale (`pt_BR`,
-otherwise the locale tests would pass while proving nothing), then runs the
-full test suite twice — once with the shim, once with `-Djavalua.nonative=true`
-so the pure-Java `io` path is diffed against the reference too. Each run is
-followed by `tools/check_ci_gates.py`, which fails when a gate class executed
-zero tests; the two runs append into one `jacoco.exec`, and the 90% line is
-checked against that merged file.
+CI is defined in `.github/workflows/maven.yml`. A packaging job runs on
+Linux, macOS and Windows. The Linux conformance job builds Lua 5.3.4, the
+`fkdump` bytecode dumper and `luashim` from source, generates a comma-decimal
+locale (`pt_BR`, otherwise the locale tests would pass while proving nothing),
+then runs the full test suite twice — once with the shim, once with
+`-Djavalua.nonative=true` so the pure-Java `io` path is diffed against the
+reference too. Each run is followed by `tools/check_ci_gates.py`, which fails
+when a gate class executed zero tests. The separate coverage job merges the
+two Linux `jacoco.exec` files and enforces the 90% line. A matching native +
+pure-Java conformance matrix, including the C-extension and legacy-module
+gates in the native lane, runs on `macos-latest`. It requires a `pt_BR`
+locale already present on the runner (macOS has no `locale-gen`). Coverage
+is not merged from macOS artifacts.
+
+Windows CI builds a MinGW PUC-Rio 5.3.4 oracle and runs the portable classes
+listed in `tools/windows_portable_tests.txt` under `-Djavalua.nonative=true`.
+That subset covers language, VM, bytecode and stdlib tests that do not need a
+Unix shell. It does **not** build `luashim` or run `package.loadlib` / real
+C-module gates: the shim still depends on POSIX `dlopen`, `posix_spawn`,
+`waitpid` and `newlocale`. JavaLua's `os.execute` / `io.popen` always spawn
+`sh -c`, while stock Windows Lua uses `cmd.exe`, so `IoLibTest`, `OsLibTest`,
+`RuntimeTest`, `PackageLibTest` and the upstream suite stay off that job
+rather than going red for known process-model differences. Static analysis
+and the performance-harness job remain Linux-only.
 
 ### Known divergences
 

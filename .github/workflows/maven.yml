@@ -7,8 +7,13 @@ on:
 jobs:
   build:
     # 基线为 JDK 21（release=21 + JUnit 6；协程采用独立 Lua 栈 + LuaYield 异常展开，不依赖虚拟线程）。
-    runs-on: ubuntu-latest
-    name: Build (JDK 21)
+    # Packaging is cheap and catches wrapper / path issues on every OS before the long suites.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: Build (JDK 21, ${{ matrix.os }})
     steps:
     - uses: actions/checkout@v7
     - name: Set up JDK 21
@@ -20,6 +25,7 @@ jobs:
     # All tests belong to the oracle-backed matrix below, not an oracle-less
     # packaging job where differential assumptions would silently abort.
     - name: Package with Maven Wrapper
+      shell: bash
       run: ./mvnw -B -DskipTests package
 
   conformance:
@@ -97,35 +103,162 @@ jobs:
         if-no-files-found: error
         retention-days: 14
 
-  native-macos:
+  conformance-macos:
+    # Full native + pure-Java matrix on macOS. Coverage merge stays on the
+    # Linux artifacts only (names below must not match conformance-*).
     runs-on: macos-latest
-    name: Native extensions (macOS)
-    timeout-minutes: 40
+    name: Conformance (${{ matrix.mode }}, macOS, Lua 5.3.4)
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [native, java]
+    timeout-minutes: 80
+    env:
+      LUA53_BIN: target/lua53/src/lua
+      LUAC53_BIN: target/lua53/src/luac
+      FKDUMP_BIN: target/lua53/src/fkdump
+      TBLSTRUCT_BIN: target/lua53/src/tblstruct
+      LUA53_TESTS: target/lua53-tests
     steps:
     - uses: actions/checkout@v7
-    - uses: actions/setup-java@v6
+    - name: Set up JDK 21
+      uses: actions/setup-java@v6
       with:
         java-version: '21'
         distribution: 'temurin'
         cache: 'maven'
     - name: Install readline headers for the macOS Lua build
       run: brew install readline
-    - name: Build checksum-pinned PUC-Rio 5.3.4
+    - name: Build checksum-pinned PUC-Rio 5.3.4 and test corpus
       run: sh tools/prepare_reference.sh
-    - name: Real upstream C extensions and legacy module API
-      timeout-minutes: 25
+    - name: Verify comma-decimal locale
       run: |
         set -eu
-        C_EXTENSION_SECONDS=700 sh tools/test_c_extensions.sh
-        sh tools/test_legacy_module.sh
-    - uses: actions/upload-artifact@v7
+        # macOS ships locale data; unlike Linux there is no locale-gen.
+        # Fail closed so LocaleNumberTest cannot silently skip.
+        if ! locale -a | grep -qi 'pt_BR'; then
+          echo "pt_BR locale is missing on this runner" >&2
+          locale -a >&2
+          exit 1
+        fi
+        locale -a | grep -i 'pt_BR'
+    - name: Build luashim
+      run: sh native/build.sh
+    - name: Test gate checker
+      run: python3 -m unittest discover -s tools -p 'test_ci_gates.py'
+    - name: Run full applicable suite
+      timeout-minutes: 50
+      run: |
+        set -eu
+        extra=""
+        if [ "${{ matrix.mode }}" = java ]; then extra="-Djavalua.nonative=true"; fi
+        python3 tools/run_bounded.py --seconds 1800 -- ./mvnw -B test -Djavalua.requireReference=true -Djavalua.test.mode=${{ matrix.mode }} -Djacoco.check.skip=true $extra
+    - name: Verify executed tests and narrow skip allowlist
       if: always()
+      run: |
+        if [ "${{ matrix.mode }}" = java ]; then
+          python3 tools/check_ci_gates.py 1185 --nonative
+        else
+          python3 tools/check_ci_gates.py 1345
+        fi
+    - name: Real upstream C extension compatibility
+      if: matrix.mode == 'native'
+      timeout-minutes: 15
+      run: C_EXTENSION_SECONDS=700 sh tools/test_c_extensions.sh
+    - name: Legacy luaL_openlib module
+      if: matrix.mode == 'native'
+      timeout-minutes: 10
+      run: sh tools/test_legacy_module.sh
+    - name: Upload macOS lane diagnostics
+      if: always()
+      uses: actions/upload-artifact@v7
       with:
-        name: macos-native-extensions
+        name: macos-conformance-${{ matrix.mode }}
         path: |
+          target/surefire-reports/
+          target/generated-diff/
+          target/fuzz/
+          target/rt/
           reports/c-extension/latest/
           reports/legacy-module/latest/
-        if-no-files-found: ignore
+        if-no-files-found: error
+        retention-days: 14
+
+  conformance-windows:
+    # luashim is still POSIX (dlopen / posix_spawn / waitpid / newlocale), so
+    # this job does not build the JNI shim or run package.loadlib / C-module
+    # gates. It does build a MinGW PUC-Rio 5.3.4 oracle and runs the portable
+    # language/VM/stdlib subset in pure-Java mode.
+    runs-on: windows-latest
+    name: Portable conformance (Windows, Java, Lua 5.3.4)
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      LUA53_BIN: target/lua53/src/lua.exe
+      LUAC53_BIN: target/lua53/src/luac.exe
+      FKDUMP_BIN: target/lua53/src/fkdump.exe
+      TBLSTRUCT_BIN: target/lua53/src/tblstruct.exe
+      LUA53_TESTS: target/lua53-tests
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up JDK 21
+      uses: actions/setup-java@v6
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: 'maven'
+    - name: Ensure python3 is on PATH
+      run: |
+        set -eu
+        if command -v python3 >/dev/null 2>&1; then
+          python3 --version
+          exit 0
+        fi
+        py=$(command -v python || true)
+        if [ -z "$py" ]; then
+          echo "python is not installed on this runner" >&2
+          exit 1
+        fi
+        mkdir -p "$HOME/bin"
+        printf '#!/bin/sh\nexec "%s" "$@"\n' "$py" > "$HOME/bin/python3"
+        chmod +x "$HOME/bin/python3"
+        echo "$HOME/bin" >> "$GITHUB_PATH"
+        "$HOME/bin/python3" --version
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: MINGW64
+        update: false
+        install: mingw-w64-x86_64-gcc mingw-w64-x86_64-make make
+        path-type: inherit
+    - name: Build checksum-pinned PUC-Rio 5.3.4 and test corpus
+      shell: msys2 {0}
+      run: sh tools/prepare_reference.sh
+    - name: Test gate checker
+      run: python3 -m unittest discover -s tools -p 'test_ci_gates.py'
+    - name: Run portable language and VM suite
+      timeout-minutes: 40
+      shell: msys2 {0}
+      run: |
+        set -eu
+        export PATH="$PWD/target/lua53/src:$PATH"
+        tests=$(python3 -c "from pathlib import Path; print(','.join(l.strip() for l in Path('tools/windows_portable_tests.txt').read_text().splitlines() if l.strip() and not l.startswith('#')))")
+        python3 tools/run_bounded.py --seconds 1800 -- ./mvnw -B test -Djavalua.requireReference=true -Djavalua.test.mode=java -Djavalua.nonative=true -Djacoco.check.skip=true -Dtest="$tests"
+    - name: Verify portable Windows gates
+      if: always()
+      run: python3 tools/check_ci_gates.py 800 --nonative --profile=windows-portable
+    - name: Upload Windows lane diagnostics
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: windows-portable-java
+        path: |
+          target/surefire-reports/
+          target/generated-diff/
+          target/fuzz/
+          target/rt/
+        if-no-files-found: error
         retention-days: 14
 
   coverage:

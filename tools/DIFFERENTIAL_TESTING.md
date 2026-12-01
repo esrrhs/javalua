@@ -1,11 +1,17 @@
 # Reproducible Lua 5.3.4 differential gates
 
-Requirements: JDK 21, make/C compiler, Python 3, curl, `sha256sum` (or `shasum` on
-macOS), Linux x86-64 for the full matrix (the binary serializer's fixed ABI and
-the `pt_BR.UTF-8` locale tests). macOS CI runs the native extension gate and the
-legacy `luaL_openlib` gate only. `.github/workflows/nightly-fuzz.yml` repeats a
-longer pure-Java campaign past the pull-request seed prefix and uploads failing
-programs; it does not change pull-request gate counts.
+Requirements: JDK 21, make/C compiler, Python 3, curl, `sha256sum` (or `shasum`
+on macOS; a Python hashlib fallback is used when neither is present), Linux
+x86-64 for the coverage-merged full matrix (the binary serializer's fixed ABI
+and the `pt_BR.UTF-8` locale tests). macOS CI runs the same full native +
+pure-Java suite, then the native extension gate and the legacy `luaL_openlib`
+gate; it requires a `pt_BR` locale already on the runner. Windows CI builds a
+MinGW 5.3.4 oracle and runs only the portable classes in
+`tools/windows_portable_tests.txt` (pure Java): `luashim` is still POSIX, and
+process/IO differential tests stay off that job because JavaLua uses `sh -c`
+while stock Windows Lua uses `cmd.exe`. `.github/workflows/nightly-fuzz.yml`
+repeats a longer pure-Java campaign past the pull-request seed prefix and
+uploads failing programs; it does not change pull-request gate counts.
 
 ```sh
 sh tools/prepare_reference.sh  # SHA-256 pinned official source AND test archives
@@ -13,14 +19,16 @@ sh native/build.sh            # JAVA_HOME must identify the existing JDK if not 
 sh tools/local_conformance.sh # full native + Java, test-count gates, merged >=90% lines
 ```
 
-The CI matrix runs the same full suite in independent native/Java jobs with
-`fail-fast: false`. Java mode still has a bundled shim: `ExecutionModeTest` checks
-`AVAILABLE`, the disable reason and Linux's mapped libraries to prove no shim was
+The Linux and macOS CI matrices run the same full suite in independent
+native/Java jobs with `fail-fast: false`. Java mode still has a bundled shim:
+`ExecutionModeTest` checks `AVAILABLE`, the disable reason and, when
+`/proc/self/maps` exists, Linux's mapped libraries to prove no shim was
 loaded. Native mode makes an actual JNI call and must have the shim mapped.
 `-Djavalua.requireReference=true` and the gate checker prohibit missing reference
 binaries/helpers/corpus and any non-GC skipped tests. Explicit `LUA53_BIN` and
 `LUAC53_BIN` overrides fail if wrong; both must identify **5.3.4**, not just 5.3.
-The separate coverage job merges exactly two lane files; the gate remains 90%.
+The separate coverage job merges exactly two Linux lane files; the gate remains 90%.
+Windows portable CI uses `--profile=windows-portable` and does not feed that merge.
 
 ## Generated coverage (both backends)
 

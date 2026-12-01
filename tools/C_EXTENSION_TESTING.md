@@ -9,12 +9,14 @@ and JavaLua. Nothing here asserts arbitrary extension compatibility.
 
 Prerequisites: JDK 21+, a C compiler (`CC`, default `cc`), make, Python with
 `tarfile`'s `data` extraction filter (Python >=3.11.8 / >=3.12), Linux or macOS.
-Linux x86-64 is the full conformance platform. macOS (the GitHub `macos-latest`
-runner) runs this extension gate and the legacy-module gate; it does not run the
-locale-sensitive full suite. Windows native builds are not validated. The existing
-native bridge must be usable.
+Linux x86-64 remains the coverage-merge platform. macOS (the GitHub
+`macos-latest` runner) now also runs the full native/pure-Java suite, then this
+extension gate and the legacy-module gate in the native lane. Windows CI does
+not run this gate: `prepare_c_extensions.py` still produces `.so` files, and
+`luashim` itself is POSIX-only (`dlopen`, `posix_spawn`, `waitpid`,
+`newlocale`). The existing native bridge must be usable.
 No additional system Lua, luarocks, installed extensions, locale pack or external
-C library is needed. The full native/nonative CI matrix remains unchanged.
+C library is needed.
 
 ```sh
 # Existing oracle setup, needed once in a fresh checkout (network, SHA256 checked):
@@ -76,13 +78,15 @@ LFS cases are explicitly closed; GC conformance is intentionally not tested.
 
 ## CI wiring
 
-The workflow runs this gate only in the native conformance lane, after the
-existing full-suite execution/skip checks. The POM is unchanged. `RealExtensionCompatibilityIT` deliberately does
+The workflow runs this gate in the native lane of the Linux and macOS
+conformance jobs, after the existing full-suite execution/skip checks. The POM
+is unchanged. Windows portable CI does not invoke it.
+`RealExtensionCompatibilityIT` deliberately does
 not match Surefire's normal `*Test` discovery, so normal native/nonative full-suite
 counts and the five-GC-skip allowlist are not changed.
 
 The step in `.github/workflows/maven.yml` is **after** the existing executed-test
-check in the **native** `conformance` matrix lane, before diagnostics upload:
+check in the **native** Linux and macOS conformance lanes, before diagnostics upload:
 
 ```yaml
 - name: Real upstream C extension compatibility
