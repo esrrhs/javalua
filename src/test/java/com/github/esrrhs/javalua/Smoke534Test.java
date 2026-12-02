@@ -53,7 +53,8 @@ class Smoke534Test {
         java.io.File tmp = java.io.File.createTempFile("javalua", ".lua");
         java.io.File out = java.io.File.createTempFile("javalua", ".out");
         java.nio.file.Files.write(tmp.toPath(), src.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        String luac = ReferenceLua.find().replaceAll("/lua$", "/luac");
+        String luac = ReferenceLua.findLuac();
+        assertNotNull(luac, "luac 5.3.4 oracle required");
         Process pr = new ProcessBuilder(luac, "-o", out.getAbsolutePath(), tmp.getAbsolutePath())
                 .redirectErrorStream(true).start();
         pr.waitFor();

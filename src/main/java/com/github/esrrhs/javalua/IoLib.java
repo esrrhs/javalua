@@ -1066,11 +1066,13 @@ public final class IoLib {
                  * 管道，{@code io.popen("cat", "r")} 在两边都等不到 EOF。
                  * {@code Redirect.DISCARD} 只能当<b>输出</b>用（拿它当输入
                  * {@code start()} 会抛 {@code IllegalArgumentException: Redirect
-                 * invalid for reading}），读侧要用 {@code Redirect.from(/dev/null)}：
-                 * 打开 {@code /dev/null} 立刻就是 EOF，与参考实现那一侧对齐。
+                 * invalid for reading}），读侧要用
+                 * {@code Redirect.from(LuaAux.nullDevice())}：打开空设备立刻就是
+                 * EOF，与参考实现那一侧对齐。Windows 上必须是 {@code NUL}，不能
+                 * 写死 {@code /dev/null}。
                  */
                 if (forRead) {
-                    pb.redirectInput(new File("/dev/null"));
+                    pb.redirectInput(ProcessBuilder.Redirect.from(LuaAux.nullDevice()));
                 }
                 java.lang.Process p = pb.start();
                 f.proc = p;

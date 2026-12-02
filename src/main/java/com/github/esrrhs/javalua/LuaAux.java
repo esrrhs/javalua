@@ -1,5 +1,6 @@
 package com.github.esrrhs.javalua;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 
@@ -39,6 +40,20 @@ public final class LuaAux {
             return "0x" + Long.toHexString(p);
         }
         return isDarwin() ? "0x0" : "(nil)";
+    }
+
+    /**
+     * 宿主空设备：Unix 是 {@code /dev/null}，Windows 是 {@code NUL}。
+     * <p>
+     * 差分驱动和 {@code io.popen} 读模式要把子进程 stdin 接到立刻 EOF
+     * 的地方。硬编码 {@code /dev/null} 在 Windows 上会被当成相对路径
+     * {@code \dev\null}，{@code ProcessBuilder} 起不来。不能用
+     * {@code ProcessBuilder.Redirect.DISCARD} 当输入：JDK 只允许它接
+     * stdout/stderr，当 stdin 会抛 {@code IllegalArgumentException}。
+     */
+    static File nullDevice() {
+        String os = System.getProperty("os.name", "");
+        return new File(os.startsWith("Windows") ? "NUL" : "/dev/null");
     }
 
     /* ==================== 字节缓冲区 ==================== */

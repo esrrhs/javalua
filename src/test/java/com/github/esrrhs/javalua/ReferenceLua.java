@@ -167,7 +167,7 @@ final class ReferenceLua {
                     "-v");
             pb.redirectErrorStream(true);
             // stdin 一律 /dev/null：理由见 run(String) 那段注释
-            pb.redirectInput(new File("/dev/null"));
+            pb.redirectInput(ProcessBuilder.Redirect.from(LuaAux.nullDevice()));
             Process p = pb.start();
             String out = readAll(p.getInputStream());
             waitForKeepingInterrupt(p);
@@ -240,7 +240,7 @@ final class ReferenceLua {
             ProcessBuilder pb = new ProcessBuilder(luac, "-o", outPath, src.toString());
             pb.redirectErrorStream(true);
             // stdin 一律 /dev/null：理由见 run(String) 那段注释
-            pb.redirectInput(new File("/dev/null"));
+            pb.redirectInput(ProcessBuilder.Redirect.from(LuaAux.nullDevice()));
             Process p = pb.start();
             readAll(p.getInputStream());
             int code = waitForKeepingInterrupt(p);
@@ -271,7 +271,7 @@ final class ReferenceLua {
              * 默认是空流，两边必须一致 —— 顺带也不再依赖 CI 运行器的 stdin
              * 是什么形状。
              */
-            pb.redirectInput(new File("/dev/null"));
+            pb.redirectInput(ProcessBuilder.Redirect.from(LuaAux.nullDevice()));
             Process p = pb.start();
             String out = readAll(p.getInputStream());
             int code = waitForKeepingInterrupt(p);
@@ -304,7 +304,7 @@ final class ReferenceLua {
             pb.redirectErrorStream(true);
             File in = null;
             if (stdin == null) {
-                pb.redirectInput(new File("/dev/null"));
+                pb.redirectInput(ProcessBuilder.Redirect.from(LuaAux.nullDevice()));
             } else {
                 in = File.createTempFile("fkstdin", ".in");
                 Files.write(in.toPath(), stdin);
@@ -364,7 +364,7 @@ final class ReferenceLua {
              * 两边必须一致，否则 io.read() 一边给 nil 另一边却阻塞在
              * 继承来的终端上。
              */
-            pb.redirectInput(new File("/dev/null"));
+            pb.redirectInput(ProcessBuilder.Redirect.from(LuaAux.nullDevice()));
             Process p = pb.start();
             String out = readAll(p.getInputStream());
             int code = waitForKeepingInterrupt(p);
@@ -449,7 +449,7 @@ final class ReferenceLua {
             ProcessBuilder pb = new ProcessBuilder(bin, path);
             pb.redirectErrorStream(true);
             // stdin 一律 /dev/null：理由见 run(String) 那段注释
-            pb.redirectInput(new File("/dev/null"));
+            pb.redirectInput(ProcessBuilder.Redirect.from(LuaAux.nullDevice()));
             Process pr = pb.start();
             String out = readAll(pr.getInputStream());
             waitForKeepingInterrupt(pr);
