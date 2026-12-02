@@ -72,9 +72,9 @@ final class Api {
         return NativeBridge.strToNative(s.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
     }
 
-    /** glibc {@code %p}: NULL → {@code (nil)}, else {@code 0x...} without leading zeros. */
+    /** Host libc {@code %p}: see {@link LuaAux#ptrText(long)}. */
     private static String ptrText(long p) {
-        return p == 0 ? "(nil)" : "0x" + Long.toHexString(p);
+        return LuaAux.ptrText(p);
     }
 
     /**

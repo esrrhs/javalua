@@ -201,6 +201,9 @@ jobs:
       FKDUMP_BIN: target/lua53/src/fkdump.exe
       TBLSTRUCT_BIN: target/lua53/src/tblstruct.exe
       LUA53_TESTS: target/lua53-tests
+      # run_bounded.py / check_ci_gates.py print CJK; Windows Python defaults to cp1252.
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
     steps:
     - uses: actions/checkout@v7
     - name: Set up JDK 21

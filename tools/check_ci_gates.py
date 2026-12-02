@@ -28,6 +28,20 @@ import os
 import sys
 import xml.etree.ElementTree as ET
 
+def _configure_utf8_stdio():
+    """Windows consoles default to cp1252; status lines contain CJK."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+_configure_utf8_stdio()
+
 # 无论哪一遍都必须真的执行过的类：缺一个就说明对应的闸门整块没跑。
 ALWAYS_REQUIRED = [
     "ExecutionModeTest",

@@ -921,6 +921,61 @@ class RuntimeTest {
     void formatSpecifierMatrixMatchesReference() {
         Diff.assertMatches("""
                 -- string.format 矩阵：动词 × 修饰符 × 宽度 × 精度 × 值类型
+-- POSIX/C99 只给数值转换规定了 0 标志；glibc 对 %s/%c 用空格填，
+-- Apple libc / 部分 CRT 用 0 填（属于 undefined）。差分里先把 s/c 上的
+-- 0 标志去掉再 format，宽度、精度和内容仍逐项比对。JavaLua 自己的
+-- glibc 行为由 StringLibTest.zeroFlagOnStringAndCharFollowsGlibc 钉住。
+do
+  local _format = string.format
+  local function drop_zero_flag_sc(spec)
+    if type(spec) ~= "string" then return spec end
+    local out = {}
+    local i, n = 1, #spec
+    while i <= n do
+      local c = spec:sub(i, i)
+      if c ~= "%" then
+        out[#out + 1] = c
+        i = i + 1
+      elseif spec:sub(i + 1, i + 1) == "%" then
+        out[#out + 1] = "%%"
+        i = i + 2
+      else
+        local j = i + 1
+        local rest = spec:sub(j)
+        local flags = rest:match("^[0#%- %+]*") or ""
+        j = j + #flags
+        rest = spec:sub(j)
+        local width
+        if rest:sub(1, 1) == "*" then
+          width = "*"
+        else
+          width = rest:match("^%d*") or ""
+        end
+        j = j + #width
+        rest = spec:sub(j)
+        local prec = ""
+        if rest:sub(1, 1) == "." then
+          if rest:sub(2, 2) == "*" then
+            prec = ".*"
+          else
+            prec = rest:match("^%.%d*") or "."
+          end
+          j = j + #prec
+        end
+        local conv = spec:sub(j, j)
+        if conv == "s" or conv == "S" or conv == "c" or conv == "C" then
+          flags = flags:gsub("0", "")
+        end
+        out[#out + 1] = "%" .. flags .. width .. prec .. conv
+        i = j + ((conv ~= "") and 1 or 0)
+      end
+    end
+    return table.concat(out)
+  end
+  function string.format(spec, ...)
+    return _format(drop_zero_flag_sc(spec), ...)
+  end
+end
                 local VALS = {
                   { "int",      function() return 42 end },
                   { "negint",   function() return -42 end },
@@ -11043,7 +11098,20 @@ p("C05", os.remove, "")                                 -- 空路径
 p("C06", os.remove, D .. "d/inner")                     -- 目录里的文件
 p("C07", os.remove, ".")                                -- 当前目录 -> EINVAL
 p("C08", os.remove, "/")                                -- 根 -> EISDIR
-p("C09", os.remove, "/etc")                             -- 权限 -> EPERM
+-- os.remove("/etc") 的 errno 是内核 / SIP 定的（约定 #98）：Linux 常见
+-- EROFS(30) 或 EPERM(1)，macOS 参考实现给 EROFS(30)，Java 在 Darwin 上
+-- 往往只能拿到 EIO(5)。OsLibTest 已把这条排除出精确比对。这里仍比
+-- 「失败了、给了消息+errno 三元组」，不比具体文案和编号。
+do
+    local ok, a, b, c = pcall(os.remove, "/etc")
+    if not ok then
+        print("C09 ERR", type(a))
+    elseif a then
+        print("C09 ok", type(a), type(b), type(c))
+    else
+        print("C09 fail", type(a), type(b), type(c))
+    end
+end
 -- 只读目录里的文件 -> EACCES。不要拿 /etc/hosts 试：真删掉了就出事了
 os.execute("mkdir -p au_tmp/ro && touch au_tmp/ro/x && chmod 555 au_tmp/ro")
 p("C10", os.remove, D .. "ro/x")                        -- 目录只读 -> EACCES

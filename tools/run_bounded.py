@@ -36,6 +36,20 @@ import subprocess
 import sys
 import time
 
+def _configure_utf8_stdio():
+    """Windows consoles default to cp1252; these tools print CJK status lines."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+_configure_utf8_stdio()
+
 # 与 coreutils 的 timeout 保持一致：超时退出码 124，好和用例失败的 1 区分开。
 EXIT_TIMEOUT = 124
 

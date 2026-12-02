@@ -139,7 +139,14 @@ public final class OsLib {
             }
         }
         long dstMs = tz.getDSTSavings();
-        return (dstMs == 0) ? 3600L : (dstMs / 1000L);
+        if (dstMs != 0) {
+            return dstMs / 1000L;
+        }
+        /*
+         * 时区本身没有夏令时（UTC 等），显式 isdst=true 时：glibc mktime
+         * 仍按 3600 秒往回拨，Apple libc 不挪。跟本机参考实现对齐。
+         */
+        return LuaAux.isDarwin() ? 0L : 3600L;
     }
 
     private static GregorianCalendar newCal(TimeZone tz) {

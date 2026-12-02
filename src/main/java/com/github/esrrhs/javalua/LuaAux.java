@@ -19,6 +19,28 @@ public final class LuaAux {
     private LuaAux() {
     }
 
+    /**
+     * Apple / BSD libc 与 glibc 在若干未规定细节上分道：
+     * {@code strerror(0)}、{@code %p} 打 NULL、显式 {@code isdst=true} 时
+     * {@code mktime} 会不会凭空拨一小时。用宿主 libc 的写法，好跟本机
+     * 参考实现对齐。
+     */
+    static boolean isDarwin() {
+        String os = System.getProperty("os.name", "");
+        return os.contains("Mac") || os.contains("Darwin");
+    }
+
+    /**
+     * libc {@code %p}：非 NULL 是 {@code 0x} 加不补前导零的十六进制；
+     * NULL 在 glibc 是 {@code (nil)}，在 Apple libc 是 {@code 0x0}。
+     */
+    static String ptrText(long p) {
+        if (p != 0) {
+            return "0x" + Long.toHexString(p);
+        }
+        return isDarwin() ? "0x0" : "(nil)";
+    }
+
     /* ==================== 字节缓冲区 ==================== */
 
     /**
@@ -615,8 +637,8 @@ public final class LuaAux {
     /** {@code strerror}：只备了文件操作真正会碰到的那几个 errno */
     public static String strError(int en) {
         switch (en) {
-        case 0: // strerror(0) on glibc
-            return "Success";
+        case 0: // strerror(0): glibc "Success", Apple libc "Undefined error: 0"
+            return isDarwin() ? "Undefined error: 0" : "Success";
         case 1: // EPERM
             return "Operation not permitted";
         case 2:

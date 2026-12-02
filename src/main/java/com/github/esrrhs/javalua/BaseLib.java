@@ -226,8 +226,7 @@ public final class BaseLib {
              * 推出来的，参考实现打 {@code userdata: 0x0}。
              */
             long tp = Api.topointer(v);
-            String ptr = (tp == 0) ? "(nil)" : ("0x" + Long.toHexString(tp));
-            return kind.concat(LuaString.latin1(": " + ptr));
+            return kind.concat(LuaString.latin1(": " + LuaAux.ptrText(tp)));
         }
         }
     }

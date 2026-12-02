@@ -2,6 +2,7 @@ package com.github.esrrhs.javalua;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -431,10 +432,31 @@ class StringLibTest {
         assertEquals("0x0.0000000000001p-1022", fmt(L, "%a", 5e-324));
         assertEquals("0x0p-1022", fmt(L, "%.0a", 5e-324));
         assertEquals("0x0p-1022", fmt(L, "%.0a", Math.pow(2, -1023)));
-        // inf / nan 不参与零填充：0 标志被忽略，宽度改用空格补
+        // inf / nan 不参与零填充：0 标志被忽略，宽度改用空格补。
+        // 0/0 的 NaN 符号位随 CPU 而定（x86 默认负，Apple Silicon 默认正），
+        // 这条钉的是宽度和空格填充，不是钉符号。
         assertEquals("                 inf", fmtExpr(L, "%020.5a", "math.huge"));
         assertEquals("                -inf", fmtExpr(L, "%020.5a", "-math.huge"));
-        assertEquals("                -nan", fmtExpr(L, "%020.5a", "0/0"));
+        String nan = fmtExpr(L, "%020.5a", "0/0");
+        assertEquals(20, nan.length(), nan);
+        assertTrue(nan.matches(" +-?nan"), nan);
+        L.close();
+    }
+
+    /**
+     * {@code %s}/{@code %c} 上的 {@code 0} 标志走 glibc / C99：只给数值转换
+     * 做零填充，字符串和字符用空格。Apple libc 会用 {@code 0} 填，差分表里
+     * 会先去掉这一个标志再比；这里单独钉住本实现的 glibc 行为。
+     */
+    @Test
+    void zeroFlagOnStringAndCharFollowsGlibc() {
+        LuaState L = new LuaState();
+        LuaLibs.openAll(L);
+        assertEquals("   42", fmtExpr(L, "%05s", "'42'"));
+        assertEquals("     ", fmtExpr(L, "%05.s", "'42'"));
+        assertEquals("   42", fmtExpr(L, "%05.3s", "'42'"));
+        assertEquals("    *", fmtExpr(L, "%05c", "42"));
+        assertEquals("  1.5", fmtExpr(L, "%05s", "1.5"));
         L.close();
     }
 

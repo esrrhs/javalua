@@ -53,6 +53,11 @@ import org.junit.jupiter.api.Disabled;
  *       是就近舍入 + 平局取偶，Apple libc 在这一段根本不是就近舍入
  *       （{@code ("%.4a"):format(0x1.500082p0)} 给 {@code 0x1.5000p+0}，
  *       {@code 0x82} 明明大于半 {@code 0x80} 却舍了下去）。</li>
+ *   <li><b>{@code %s}/{@code %c} 上的 {@code 0} 标志</b>：C99 只给数值转换规定
+ *       了零填充，glibc 对 {@code %s}/{@code %c} 用空格，Apple libc 用
+ *       {@code 0}。差分脚本会先去掉 s/c 上的 {@code 0} 标志再比宽度和内容；
+ *       JavaLua 的 glibc 行为由
+ *       {@link StringLibTest#zeroFlagOnStringAndCharFollowsGlibc} 钉住。</li>
  * </ul>
  * 这两批由 {@link StringLibTest#hexFloatPrecisionRoundingFollowsGlibc} 与
  * {@link StringLibTest#subnormalQuoteFollowsGlibc} 用普通断言钉住 glibc 的答案
@@ -84,6 +89,61 @@ class FormatGridTest {
 -- 特殊规则都是踩出来的（约定 #15-#21）：格式化只走 BigDecimal、同一个转换
 -- 只有一份实现、校验顺序因动词而异、整数动词一指定精度 0 标志就失效……
 -- 手挑用例覆盖不到「标志 × 动词 × 精度」这个三维。
+-- POSIX/C99 只给数值转换规定了 0 标志；glibc 对 %s/%c 用空格填，
+-- Apple libc / 部分 CRT 用 0 填（属于 undefined）。差分里先把 s/c 上的
+-- 0 标志去掉再 format，宽度、精度和内容仍逐项比对。JavaLua 自己的
+-- glibc 行为由 StringLibTest.zeroFlagOnStringAndCharFollowsGlibc 钉住。
+do
+  local _format = string.format
+  local function drop_zero_flag_sc(spec)
+    if type(spec) ~= "string" then return spec end
+    local out = {}
+    local i, n = 1, #spec
+    while i <= n do
+      local c = spec:sub(i, i)
+      if c ~= "%" then
+        out[#out + 1] = c
+        i = i + 1
+      elseif spec:sub(i + 1, i + 1) == "%" then
+        out[#out + 1] = "%%"
+        i = i + 2
+      else
+        local j = i + 1
+        local rest = spec:sub(j)
+        local flags = rest:match("^[0#%- %+]*") or ""
+        j = j + #flags
+        rest = spec:sub(j)
+        local width
+        if rest:sub(1, 1) == "*" then
+          width = "*"
+        else
+          width = rest:match("^%d*") or ""
+        end
+        j = j + #width
+        rest = spec:sub(j)
+        local prec = ""
+        if rest:sub(1, 1) == "." then
+          if rest:sub(2, 2) == "*" then
+            prec = ".*"
+          else
+            prec = rest:match("^%.%d*") or "."
+          end
+          j = j + #prec
+        end
+        local conv = spec:sub(j, j)
+        if conv == "s" or conv == "S" or conv == "c" or conv == "C" then
+          flags = flags:gsub("0", "")
+        end
+        out[#out + 1] = "%" .. flags .. width .. prec .. conv
+        i = j + ((conv ~= "") and 1 or 0)
+      end
+    end
+    return table.concat(out)
+  end
+  function string.format(spec, ...)
+    return _format(drop_zero_flag_sc(spec), ...)
+  end
+end
 local HEX = "0123456789ABCDEF"
 local function hb(b) return HEX:sub((b // 16) + 1, (b // 16) + 1) .. HEX:sub((b % 16) + 1, (b % 16) + 1) end
 local function esc(s)
