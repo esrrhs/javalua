@@ -21,44 +21,81 @@ jobs:
         ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
         fetch-depth: 2
 
+    - name: Check version change
+      id: check_version
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        set -eu
+        python3 <<'PY'
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        import xml.etree.ElementTree as ET
+
+        NS = {"m": "http://maven.apache.org/POM/4.0.0"}
+
+        def project_version(path):
+            root = ET.parse(path).getroot()
+            node = root.find("m:version", NS)
+            text = (node.text or "").strip() if node is not None else ""
+            if not text:
+                raise SystemExit(f"Could not read project version from {path}")
+            return text
+
+        event_name = os.environ["EVENT_NAME"]
+        output_path = os.environ["GITHUB_OUTPUT"]
+
+        cur = project_version("pom.xml")
+        print(f"Current version: {cur}")
+        with open(output_path, "a", encoding="utf-8") as fh:
+            fh.write(f"current_version={cur}\n")
+
+        if event_name == "workflow_dispatch":
+            print("Triggered manually. Proceeding to publish.")
+            with open(output_path, "a", encoding="utf-8") as fh:
+                fh.write("should_publish=true\n")
+            sys.exit(0)
+
+        prev = ""
+        if subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD^"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ).returncode == 0:
+            try:
+                pom_bytes = subprocess.check_output(["git", "show", "HEAD^:pom.xml"])
+            except subprocess.CalledProcessError:
+                pom_bytes = b""
+            if pom_bytes:
+                with tempfile.NamedTemporaryFile(suffix=".xml", delete=True) as tmp:
+                    tmp.write(pom_bytes)
+                    tmp.flush()
+                    try:
+                        prev = project_version(tmp.name)
+                    except SystemExit:
+                        prev = ""
+
+        print(f"Previous version: {prev}")
+        if cur != prev:
+            print(f"Version changed from '{prev}' to '{cur}'. Proceeding to publish.")
+            should_publish = "true"
+        else:
+            print(f"Version has not changed ({cur}). Skipping publish.")
+            should_publish = "false"
+        with open(output_path, "a", encoding="utf-8") as fh:
+            fh.write(f"should_publish={should_publish}\n")
+        PY
+
     - name: Set up JDK 21
+      if: steps.check_version.outputs.should_publish == 'true'
       uses: actions/setup-java@v6
       with:
         java-version: '21'
         distribution: 'temurin'
         cache: 'maven'
-
-    - name: Check version change
-      id: check_version
-      run: |
-        set -eu
-        CUR_VER=$(./mvnw -B help:evaluate -Dexpression=project.version -q -DforceStdout)
-        echo "Current version: $CUR_VER"
-        echo "current_version=$CUR_VER" >> "$GITHUB_OUTPUT"
-
-        if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-          echo "Triggered manually. Proceeding to publish."
-          echo "should_publish=true" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-
-        PREV_VER=""
-        if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
-          TMP_POM=$(mktemp)
-          if git show HEAD^:pom.xml > "$TMP_POM" 2>/dev/null; then
-            PREV_VER=$(./mvnw -B -f "$TMP_POM" help:evaluate -Dexpression=project.version -q -DforceStdout || echo "")
-          fi
-          rm -f "$TMP_POM"
-        fi
-        echo "Previous version: $PREV_VER"
-
-        if [ "$CUR_VER" != "$PREV_VER" ]; then
-          echo "Version changed from '$PREV_VER' to '$CUR_VER'. Proceeding to publish."
-          echo "should_publish=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "Version has not changed ($CUR_VER). Skipping publish."
-          echo "should_publish=false" >> "$GITHUB_OUTPUT"
-        fi
 
     - name: Import GPG key
       if: steps.check_version.outputs.should_publish == 'true'
