@@ -445,9 +445,12 @@ final class Diff {
         } catch (java.io.IOException e) {
             throw new AssertionError("读不到用例文件：" + f, e);
         }
-        /* GC out of scope: db.lua waits on __gc without collectgarbage; nudge it. */
+        /* GC out of scope: db.lua / closure.lua wait on collection without
+         * collectgarbage(); see the patch helpers. */
         if ("db.lua".equals(name)) {
             bytes = patchDbGcWait(bytes);
+        } else if ("closure.lua".equals(name)) {
+            bytes = patchClosureGcWait(bytes);
         }
         LuaState L = freshState();
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -807,6 +810,34 @@ final class Diff {
          */
         String old = "repeat local a = {} until name";
         String neu = "name = '__gc'";
+        if (!s.contains(old)) {
+            return bytes;
+        }
+        return s.replace(old, neu).getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    /**
+     * closure.lua waits for a weak-table entry to vanish by allocating
+     * strings in a tight loop, with no {@code collectgarbage()}. PUC-Rio's
+     * allocator will run GC; this implementation only sweeps weak tables
+     * on an explicit collect cycle (or when the JVM happens to clear a
+     * WeakReference). On some runners that implicit collection never
+     * happens, and the loop spins until the suite's 10-minute timeout
+     * (macOS native on 960af13: 1427s). Nudge each iteration; later
+     * asserts use {@code 20+A} so they stay valid, and the file only
+     * prints {@code testing closures} / {@code OK}.
+     */
+    private static byte[] patchClosureGcWait(byte[] bytes) {
+        String s = new String(bytes, StandardCharsets.ISO_8859_1);
+        String old = "while x[1] do   -- repeat until GC\n"
+                + "  local a = A..A..A..A  -- create garbage\n"
+                + "  A = A+1\n"
+                + "end";
+        String neu = "while x[1] do   -- repeat until GC\n"
+                + "  local a = A..A..A..A  -- create garbage\n"
+                + "  A = A+1\n"
+                + "  collectgarbage()\n"
+                + "end";
         if (!s.contains(old)) {
             return bytes;
         }

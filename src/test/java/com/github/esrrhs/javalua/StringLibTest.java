@@ -477,6 +477,17 @@ class StringLibTest {
         L.close();
     }
 
+    @Test
+    void spaceFlagOnUnsignedFollowsGlibc() {
+        LuaState L = new LuaState();
+        LuaLibs.openAll(L);
+        // C99: space flag does not apply to unsigned conversions.
+        assertEquals("42", fmtExpr(L, "% u", "42"));
+        assertEquals("42", fmtExpr(L, "%- u", "42"));
+        assertEquals("2a", fmtExpr(L, "% x", "42"));
+        L.close();
+    }
+
     /** 跑 {@code return string.format(spec, x)}；{@code x} 用十六进制字面量传，保证精确 */
     private static String fmt(LuaState L, String spec, double x) {
         return fmtExpr(L, spec, Double.toHexString(x));

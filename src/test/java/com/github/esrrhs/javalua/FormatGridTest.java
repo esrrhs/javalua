@@ -137,6 +137,16 @@ do
         if conv == "s" or conv == "S" or conv == "c" or conv == "C" then
           flags = flags:gsub("0", "")
         end
+        -- C99: the space flag only affects signed d/i and floating
+        -- conversions. MSVCRT still inserts a leading space for %u;
+        -- glibc/JavaLua do not. Drop the flag for unsigned verbs on
+        -- Windows so the oracle comparison stays about the rest of the
+        -- specifier. JavaLua is pinned by
+        -- StringLibTest.spaceFlagOnUnsignedFollowsGlibc.
+        if package.config:sub(1,1) ~= "/"
+           and (conv == "u" or conv == "o" or conv == "x" or conv == "X") then
+          flags = flags:gsub(" ", "")
+        end
         -- MinGW/msvcrt lua rejects %a/%A ("modifiers for format not
         -- implemented"). JavaLua follows glibc; pinned by
         -- StringLibTest.hexFloatPrecisionRoundingFollowsGlibc.
@@ -215,6 +225,14 @@ end
 --    它的判据成了「第二位舍弃数字的奇偶」。两条在 glibc 上都该进位。
 local MINNORMAL = 2 ^ -1022
 local function num(e) return load("return " .. e)() end
+-- Convention #96: glibc %q of 0/0 is "-nan"; MSVCRT is "nan".
+-- load("return -nan") is unary-minus on a nil global (error);
+-- load("return nan") just yields nil. Canonicalize the sign so the
+-- round-trip shape is comparable; show() already strips the sign
+-- from the printed spelling.
+local function loadq(s)
+  return load("return " .. s:gsub("([%-%+])([nN][aA][nN])", "%2"))
+end
 local function is_subnormal(x)
   return math.type(x) == "float" and x ~= 0 and math.abs(x) < MINNORMAL
 end
@@ -368,7 +386,7 @@ for i = 1, #QVALS do
   PQ("G r " .. i .. " " .. e, "q", x, nil, function()
     -- 往返：%q 出来的东西应当能 load 回原值
     local s = string.format("%q", x)
-    local back = load("return " .. s)
+    local back = loadq(s)
     if back == nil then return "NOLOAD " .. show(s) end
     return tostring(s) .. " -> " .. tostring(back())
   end)
@@ -492,7 +510,7 @@ for i = 1, #QV2 do
   local v = num(e)
   PQ("M " .. i .. " " .. e, "q", v, nil, function()
     local s = string.format("%q", v)
-    local back = load("return " .. s)
+    local back = loadq(s)
     if back == nil then return "NOLOAD " .. show(s) end
     local bv = back()
     return show(s) .. " -> " .. show(bv) .. " same=" .. tostring(bv == v or (bv ~= bv and v ~= v))
