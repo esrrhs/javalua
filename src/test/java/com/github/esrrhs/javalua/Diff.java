@@ -837,7 +837,18 @@ final class Diff {
         }
         if (!maskAddresses) {
             s = s.replaceAll("0x[0-9a-fA-F]+", "0xADDR");
+            // mingw-w64 %p has no 0x prefix (16 zero-padded hex digits).
+            s = s.replaceAll(
+                    "(table|thread|function|userdata): [0-9a-fA-F]{8,16}",
+                    "$1: 0xADDR");
         }
+        /*
+         * Default package.searchpath roots follow the host install
+         * ({@code /usr/local/...} vs {@code !\\lua\\} expanded to the
+         * oracle or JVM directory). The wording and the number of
+         * {@code no file} lines still have to match.
+         */
+        s = s.replaceAll("no file '[^']*'", "no file 'PATH'");
         /*
          * NaN 的符号：libc 说了算，两边不一致（约定 #96）。
          * <p>

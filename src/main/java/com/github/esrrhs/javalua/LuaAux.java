@@ -27,8 +27,15 @@ public final class LuaAux {
      * 参考实现对齐。
      */
     static boolean isDarwin() {
-        String os = System.getProperty("os.name", "");
-        return os.contains("Mac") || os.contains("Darwin");
+        return osName().contains("Mac") || osName().contains("Darwin");
+    }
+
+    static boolean isWindows() {
+        return osName().startsWith("Windows");
+    }
+
+    private static String osName() {
+        return System.getProperty("os.name", "");
     }
 
     /**
@@ -37,6 +44,13 @@ public final class LuaAux {
      */
     static String ptrText(long p) {
         if (p != 0) {
+            /*
+             * mingw-w64 {@code %p} is 16 zero-padded lowercase hex and no
+             * {@code 0x}; glibc/Apple use {@code 0x} plus the unpadded value.
+             */
+            if (isWindows()) {
+                return String.format("%016x", p);
+            }
             return "0x" + Long.toHexString(p);
         }
         return isDarwin() ? "0x0" : "(nil)";
@@ -52,8 +66,7 @@ public final class LuaAux {
      * stdout/stderr，当 stdin 会抛 {@code IllegalArgumentException}。
      */
     static File nullDevice() {
-        String os = System.getProperty("os.name", "");
-        return new File(os.startsWith("Windows") ? "NUL" : "/dev/null");
+        return new File(isWindows() ? "NUL" : "/dev/null");
     }
 
     /* ==================== 字节缓冲区 ==================== */

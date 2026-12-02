@@ -40,8 +40,8 @@ public final class PackageLib {
     /** {@code LUA_PRELOAD_TABLE} */
     private static final String PRELOAD = "_PRELOAD";
 
-    /** {@code LUA_DIRSEP} */
-    private static final String DIRSEP = "/";
+    /** {@code LUA_DIRSEP}: backslash on Windows, slash elsewhere. */
+    private static final String DIRSEP = LuaAux.isWindows() ? "\\" : "/";
 
     /** {@code LUA_PATH_SEP} */
     private static final String PATH_SEP = ";";
@@ -61,16 +61,20 @@ public final class PackageLib {
     private static final String LUA_PATH_VAR = "LUA_PATH";
     private static final String LUA_CPATH_VAR = "LUA_CPATH";
 
-    /** {@code LUA_PATH_DEFAULT}（{@code LUA_ROOT} 为 {@code /usr/local/} 时展开的结果） */
-    private static final String PATH_DEFAULT = "/usr/local/share/lua/5.3/?.lua;"
-            + "/usr/local/share/lua/5.3/?/init.lua;"
-            + "/usr/local/lib/lua/5.3/?.lua;"
-            + "/usr/local/lib/lua/5.3/?/init.lua;"
-            + "./?.lua;./?/init.lua";
+    /** {@code LUA_PATH_DEFAULT}（POSIX 在 {@code LUA_ROOT=/usr/local/} 下展开；Windows 见 luaconf.h） */
+    private static final String PATH_DEFAULT = LuaAux.isWindows()
+            ? "!\\lua\\?.lua;!\\lua\\?\\init.lua;!\\?.lua;!\\?\\init.lua;.\\?.lua;.\\?\\init.lua"
+            : ("/usr/local/share/lua/5.3/?.lua;"
+                    + "/usr/local/share/lua/5.3/?/init.lua;"
+                    + "/usr/local/lib/lua/5.3/?.lua;"
+                    + "/usr/local/lib/lua/5.3/?/init.lua;"
+                    + "./?.lua;./?/init.lua");
 
     /** {@code LUA_CPATH_DEFAULT} */
-    private static final String CPATH_DEFAULT = "/usr/local/lib/lua/5.3/?.so;"
-            + "/usr/local/lib/lua/5.3/loadall.so;./?.so";
+    private static final String CPATH_DEFAULT = LuaAux.isWindows()
+            ? "!\\?.dll;!\\..\\lib\\lua\\5.3\\?.dll;!\\loadall.dll;.\\?.dll"
+            : ("/usr/local/lib/lua/5.3/?.so;"
+                    + "/usr/local/lib/lua/5.3/loadall.so;./?.so");
 
     /** shim 装不上时才用这条消息（{@code loadlib.c} 兜底分支的 {@code DLMSG}） */
     private static final String DLMSG =
@@ -120,9 +124,9 @@ public final class PackageLib {
         pkg.set("searchers", LuaValue.ofTable(searchers));
 
         pkg.set("path", LuaValue.ofString(LuaString.latin1(
-                setPath(L, LUA_PATH_VAR, PATH_DEFAULT))));
+                applyExecDir(setPath(L, LUA_PATH_VAR, PATH_DEFAULT)))));
         pkg.set("cpath", LuaValue.ofString(LuaString.latin1(
-                setPath(L, LUA_CPATH_VAR, CPATH_DEFAULT))));
+                applyExecDir(setPath(L, LUA_CPATH_VAR, CPATH_DEFAULT)))));
 
         pkg.set("config", LuaValue.ofString(LuaString.latin1(DIRSEP + "\n" + PATH_SEP + "\n"
                 + PATH_MARK + "\n" + EXEC_DIR + "\n" + IGMARK + "\n")));
@@ -181,6 +185,31 @@ public final class PackageLib {
             b.append(PATH_SEP).append(path, mark + 2, path.length());
         }
         return b.toString();
+    }
+
+    /**
+     * {@code setprogdir}: replace {@code !} with the running executable's
+     * directory. On Windows the reference interpreter uses
+     * {@code GetModuleFileName}; here that is the JVM.
+     */
+    private static String applyExecDir(String path) {
+        if (path.indexOf('!') < 0) {
+            return path;
+        }
+        String dir = execDir();
+        if (dir.endsWith("\\") || dir.endsWith("/")) {
+            dir = dir.substring(0, dir.length() - 1);
+        }
+        return path.replace("!", dir);
+    }
+
+    private static String execDir() {
+        String home = System.getProperty("java.home", "");
+        java.io.File bin = new java.io.File(home, "bin");
+        if (bin.isDirectory()) {
+            return bin.getAbsolutePath();
+        }
+        return new java.io.File(".").getAbsolutePath();
     }
 
     /* ==================== 路径搜索 ==================== */

@@ -545,11 +545,39 @@ final class ReferenceLua {
              * 0xFF」这种真分歧被判成一致。差分闸门对整片非 UTF-8 输出是瞎的，
              * 这件事本身就是一类假绿。
              */
-            return new String(bos.toByteArray(), StandardCharsets.ISO_8859_1);
+            return decodeCapturedOutput(bos.toByteArray());
         } catch (Exception e) {
             restoreInterrupt(e);
             return "";
         }
+    }
+
+    /**
+     * Windows CRT writes stdout in text mode, so each {@code \n} becomes
+     * {@code \r\n} on the pipe. Invert that here (and only here) so the
+     * oracle's captured bytes line up with JavaLua's binary {@code \n}.
+     * LUAC_DATA's own {@code \r\n} is preserved because the CRT emits
+     * {@code \r\r\n} for it, and only the added CR is stripped.
+     */
+    static String decodeCapturedOutput(byte[] data) {
+        if (LuaAux.isWindows()) {
+            data = undoWindowsTextNewlines(data);
+        }
+        return new String(data, StandardCharsets.ISO_8859_1);
+    }
+
+    static byte[] undoWindowsTextNewlines(byte[] data) {
+        int n = 0;
+        for (int i = 0; i < data.length; i++) {
+            if (data[i] == '\r' && i + 1 < data.length && data[i + 1] == '\n') {
+                continue;
+            }
+            data[n++] = data[i];
+        }
+        if (n == data.length) {
+            return data;
+        }
+        return java.util.Arrays.copyOf(data, n);
     }
 
     static final class Result {

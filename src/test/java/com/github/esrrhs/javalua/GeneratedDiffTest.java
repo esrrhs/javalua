@@ -124,7 +124,7 @@ class GeneratedDiffTest {
     private static Result process(Path dir, String label, String... args) throws Exception {
         Path output = dir.resolve(label + ".out");
         ProcessBuilder pb = new ProcessBuilder(args).redirectErrorStream(true)
-                .redirectInput(ProcessBuilder.Redirect.from(Path.of("/dev/null").toFile()))
+                .redirectInput(ProcessBuilder.Redirect.from(LuaAux.nullDevice()))
                 .redirectOutput(output.toFile());
         // Do not inherit a developer's Lua startup script or module path.
         pb.environment().keySet().removeIf(k -> k.startsWith("LUA_"));
@@ -132,7 +132,9 @@ class GeneratedDiffTest {
         try {
             assertTrue(p.waitFor(10, TimeUnit.SECONDS), "oracle timeout: " + dir + "/" + label);
             assertTrue(Files.size(output) <= 1024 * 1024, "output budget exceeded: " + output);
-            return new Result(p.exitValue(), Files.readString(output, StandardCharsets.ISO_8859_1));
+            return new Result(p.exitValue(),
+                    ReferenceLua.decodeCapturedOutput(
+                            Files.readAllBytes(output)));
         } finally {
             if (p.isAlive()) p.destroyForcibly().waitFor();
         }
