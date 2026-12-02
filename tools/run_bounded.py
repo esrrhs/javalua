@@ -133,6 +133,27 @@ def kill_group(pgid, sig, what):
         return False
 
 
+
+def _looks_like_win32_exe(path):
+    return os.path.basename(path).lower().endswith((".exe", ".bat", ".cmd", ".com"))
+
+
+def adapt_cmd_for_platform(cmd):
+    """Windows CreateProcess cannot launch POSIX scripts such as ./mvnw."""
+    if os.name != "nt":
+        return list(cmd)
+    exe = cmd[0]
+    if _looks_like_win32_exe(exe):
+        return list(cmd)
+    resolved = shutil.which(exe)
+    if resolved and _looks_like_win32_exe(resolved):
+        return [resolved, *cmd[1:]]
+    sh = shutil.which("bash") or shutil.which("sh")
+    if not sh:
+        return list(cmd)
+    return [sh, *cmd]
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="有界超时 + 超时取证")
     ap.add_argument("--seconds", type=float, required=True, help="上限秒数")
@@ -145,6 +166,7 @@ def main(argv):
     if args.seconds <= 0:
         ap.error("--seconds 必须为正")
 
+    cmd = adapt_cmd_for_platform(cmd)
     print(f"[run_bounded] 起跑：{shlex.join(cmd)}（上限 {args.seconds:.0f}s）", flush=True)
     start = time.monotonic()
     # start_new_session=True：让子进程自成一个进程组，SIGQUIT/SIGKILL 一次打到整棵树。
