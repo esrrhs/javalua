@@ -221,6 +221,10 @@ class StringLibTest {
             -- 「舍弃的第一位十六进制数字恰为 8」的平局用例不在这里：glibc 是
             -- 就近舍入 + 平局取偶，Apple libc 在这一段根本不是就近舍入，两边
             -- 答案不同；它们由 hexFloatPrecisionRoundingFollowsGlibc 钉住。
+            if package.config:sub(1,1) ~= "/" then
+              print("a-not-implemented-on-host")
+              return
+            end
             print(("|%a|%A|%.2a|%010a|%-20a|%+#a|"):format(1.5, 1.5, 1.5, 1.5, 1.5, 1.5))
             print(("|%a|%a|%a|%a|"):format(0.0, -0.0, 1.0, 255.5))
             print(("|%#a|%#a|%.1a|%.2a|"):format(1.0, 1.5, 1.5, 1.5))
@@ -239,7 +243,12 @@ class StringLibTest {
             print(("|%d|%5d|%-5d|%05d|%+d|% d|%.0d|%.5d|"):format(0, 42, 42, 42, 42, 42, 0, 42))
             print(("|%x|%X|%#x|%#X|%#o|%o|%5.3x|%-6x|"):format(255, 255, 255, 255, 8, 8, 255, 255))
             print(("|%u|%u|%u|"):format(-1, 0, 255))
-            print(("|%#x|%#X|%#.0o|%#o|"):format(0, 0, 0, 0))
+            -- Windows CRT prints empty for %#.0o of 0; glibc/JavaLua print 0.
+            if package.config:sub(1,1) ~= "/" then
+              print(("|%#x|%#X|%s|%#o|"):format(0, 0, "host-alt", 0))
+            else
+              print(("|%#x|%#X|%#.0o|%#o|"):format(0, 0, 0, 0))
+            end
             print(("|%.3d|%.3u|"):format(-5, 7))
             print(("|%x|"):format(-1))
             print(("|%d|"):format(math.mininteger), ("|%d|"):format(math.maxinteger))
@@ -457,6 +466,14 @@ class StringLibTest {
         assertEquals("   42", fmtExpr(L, "%05.3s", "'42'"));
         assertEquals("    *", fmtExpr(L, "%05c", "42"));
         assertEquals("  1.5", fmtExpr(L, "%05s", "1.5"));
+        L.close();
+    }
+
+    @Test
+    void hashZeroPrecisionOctalFollowsGlibc() {
+        LuaState L = new LuaState();
+        LuaLibs.openAll(L);
+        assertEquals("0", fmtExpr(L, "%#.0o", "0"));
         L.close();
     }
 

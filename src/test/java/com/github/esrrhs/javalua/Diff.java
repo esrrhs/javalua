@@ -841,6 +841,8 @@ final class Diff {
             s = s.replaceAll(
                     "(table|thread|function|userdata): [0-9a-fA-F]{8,16}",
                     "$1: 0xADDR");
+            // __name typenames, e.g. "Foo: 000001a2e9b727b0" (Windows %p).
+            s = s.replaceAll("(?<=: )[0-9a-fA-F]{8,16}(?![0-9a-fA-F])", "0xADDR");
         }
         /*
          * Default package.searchpath roots follow the host install

@@ -93,6 +93,9 @@ class FormatGridTest {
 -- Apple libc / 部分 CRT 用 0 填（属于 undefined）。差分里先把 s/c 上的
 -- 0 标志去掉再 format，宽度、精度和内容仍逐项比对。JavaLua 自己的
 -- glibc 行为由 StringLibTest.zeroFlagOnStringAndCharFollowsGlibc 钉住。
+-- Windows 参考实现的 CRT 不支持 %a/%A，网格里这两格改成占位，避免
+-- 把「未实现」对上 JavaLua 的 hex float；glibc 行为由
+-- StringLibTest.hexFloatPrecisionRoundingFollowsGlibc 钉住。
 do
   local _format = string.format
   local function drop_zero_flag_sc(spec)
@@ -133,6 +136,12 @@ do
         local conv = spec:sub(j, j)
         if conv == "s" or conv == "S" or conv == "c" or conv == "C" then
           flags = flags:gsub("0", "")
+        end
+        -- MinGW/msvcrt lua rejects %a/%A ("modifiers for format not
+        -- implemented"). JavaLua follows glibc; pinned by
+        -- StringLibTest.hexFloatPrecisionRoundingFollowsGlibc.
+        if (conv == "a" or conv == "A") and package.config:sub(1,1) ~= "/" then
+          return "a-not-implemented-on-host"
         end
         out[#out + 1] = "%" .. flags .. width .. prec .. conv
         i = j + ((conv ~= "") and 1 or 0)

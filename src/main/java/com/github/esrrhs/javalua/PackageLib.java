@@ -63,7 +63,9 @@ public final class PackageLib {
 
     /** {@code LUA_PATH_DEFAULT}（POSIX 在 {@code LUA_ROOT=/usr/local/} 下展开；Windows 见 luaconf.h） */
     private static final String PATH_DEFAULT = LuaAux.isWindows()
-            ? "!\\lua\\?.lua;!\\lua\\?\\init.lua;!\\?.lua;!\\?\\init.lua;.\\?.lua;.\\?\\init.lua"
+            ? "!\\lua\\?.lua;!\\lua\\?\\init.lua;!\\?.lua;!\\?\\init.lua;"
+                    + "!\\..\\share\\lua\\5.3\\?.lua;!\\..\\share\\lua\\5.3\\?\\init.lua;"
+                    + ".\\?.lua;.\\?\\init.lua"
             : ("/usr/local/share/lua/5.3/?.lua;"
                     + "/usr/local/share/lua/5.3/?/init.lua;"
                     + "/usr/local/lib/lua/5.3/?.lua;"

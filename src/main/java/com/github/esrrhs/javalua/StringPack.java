@@ -13,10 +13,9 @@ package com.github.esrrhs.javalua;
  * {lua_Number; double; void*; lua_Integer; long;};}, u)}，而默认字节序是
  * <b>宿主的</b>字节序。这些在 C 里由编译器和 CPU 决定。
  * <p>
- * 这里按参考二进制所在的平台（64 位 macOS / Linux，LP64 + 小端）钉死：
- * {@code long}=8、{@code size_t}=8、最大对齐=8、小端。只有这一份选择，
- * 差分比对才有意义——换到 {@code long} 是 4 字节的平台（Windows）上，
- * 参考实现自己也会给出不同的字节。
+ * 这里跟宿主 ABI：{@code size_t}=8、最大对齐=8、小端；
+ * {@code long} 在 LP64（Linux / macOS）是 8 字节，在 Windows LLP64 是 4 字节，
+ * 与本机参考实现一致。
  *
  * <h2>一个必须照抄的怪异之处</h2>
  * {@code getdetails} 处理 {@code X}（按后一项对齐）时<b>会真的把后一项吃掉</b>：
@@ -35,7 +34,7 @@ final class StringPack {
     private static final int SZ_CHAR = 1;
     private static final int SZ_SHORT = 2;
     private static final int SZ_INT = 4; // C 的 int
-    private static final int SZ_LONG = 8; // C 的 long（LP64）
+    private static final int SZ_LONG = LuaAux.isWindows() ? 4 : 8; // LLP64 vs LP64
     private static final int SZ_SIZE_T = 8;
     private static final int SZ_FLOAT = 4;
     private static final int SZ_DOUBLE = 8;

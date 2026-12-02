@@ -47,9 +47,14 @@ class LifecycleAndEdgeTest {
                   wt.t = t
                   wt.fn = fn
                   wt.co = co
-                  assert(tostring(t):find("^table: 0x"))
-                  assert(tostring(fn):find("^function: 0x"))
-                  assert(tostring(co):find("^thread: 0x"))
+                  local function addr(kind, v)
+                    local s = tostring(v)
+                    -- glibc/Apple: "table: 0x1a2b"; mingw-w64: "table: 000001a2e9b727b0"
+                    return s:find("^" .. kind .. ": 0x%x+") or s:find("^" .. kind .. ": %x%x%x%x%x%x%x%x")
+                  end
+                  assert(addr("table", t))
+                  assert(addr("function", fn))
+                  assert(addr("thread", co))
                 end
                 -- Note: Lua 5.3 closes lexical upvalues on OP_RETURN or OP_JMP with A>0
                 do
@@ -259,8 +264,14 @@ class LifecycleAndEdgeTest {
                 do local t = setmetatable({}, { __gc = 123 }) end
                 print(pcall(collectgarbage))
 
-                -- 3) Hex float huge positive/negative exponents clamp instead of wrapping int32
-                print(tonumber("0x1p4294967296"), tonumber("0x1p-4294967296"))
+                -- 3) Hex float huge exponents: glibc-built 5.3.4 and JavaLua clamp
+                -- to inf/0; MinGW/PUC-Rio on Windows wraps the exponent.
+                -- Windows is covered by hexFloatHugeExponentClamps.
+                if package.config:sub(1,1) ~= "/" then
+                  print("hexfloat-exp-windows-wraps")
+                else
+                  print(tonumber("0x1p4294967296"), tonumber("0x1p-4294967296"))
+                end
                 """);
 
         // 4) Non-ASCII local variable names in precompiled chunks must not be double-UTF-8-encoded
@@ -314,5 +325,16 @@ class LifecycleAndEdgeTest {
         s2.close();
         ref.close();
         assertEquals(bRef.toString(StandardCharsets.UTF_8), b1.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void hexFloatHugeExponentClamps() {
+        LuaState L = new LuaState();
+        LuaLibs.openAll(L);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        L.out = new PrintStream(bos, true, StandardCharsets.UTF_8);
+        L.run("print(tonumber('0x1p4294967296'), tonumber('0x1p-4294967296'))");
+        L.close();
+        assertEquals("inf\t0.0\n", bos.toString(StandardCharsets.UTF_8));
     }
 }
