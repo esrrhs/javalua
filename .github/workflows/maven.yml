@@ -277,7 +277,7 @@ jobs:
       LUAC53_BIN: target/lua53/src/luac.exe
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
-      C_EXTENSION_EXPECTED: "156"
+      C_EXTENSION_EXPECTED: "78"
     steps:
     - uses: actions/checkout@v7
     - name: Set up JDK 21

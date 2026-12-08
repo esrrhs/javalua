@@ -12,7 +12,10 @@ Prerequisites: JDK 21+, a C compiler (`CC`, default `cc`), make, Python with
 Linux x86-64 remains the coverage-merge platform. macOS (the GitHub
 `macos-latest` runner) now also runs the full native/pure-Java suite, then this
 extension gate and the legacy-module gate in the native lane. Windows CI builds `luashim.dll` and runs the portable subset of this gate
-(no luaposix / `socket.unix`). Linux/macOS run the full 376-case matrix.
+(no luaposix / `socket.unix`): 39 scripts × main/coroutine = **78** tests. On Windows the
+oracle loads `stock/` DLLs (linked to `lua53.dll`) while JavaLua loads `shim/` DLLs
+(linked to `luashim.dll`); a single DLL cannot satisfy both without Linux-style
+`RTLD_GLOBAL`. Linux/macOS run the full 376-case matrix.
 No additional system Lua, luarocks, installed extensions, locale pack or external
 C library is needed.
 
