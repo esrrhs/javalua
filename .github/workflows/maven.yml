@@ -307,13 +307,23 @@ jobs:
     - name: Build luashim.dll
       shell: msys2 {0}
       run: sh native/build.sh
-    - name: Real upstream C extension compatibility (portable subset)
+    # Warm the Maven Wrapper under Git Bash so later steps do not depend on
+    # msys2's /tmp unzip path (wrapper download can fail there with "failed to unzip").
+    - name: Bootstrap Maven Wrapper
+      run: ./mvnw -B -v
+    - name: Build portable upstream C modules
       shell: msys2 {0}
-      timeout-minutes: 20
+      timeout-minutes: 10
       run: |
         set -eu
         export PATH="$PWD/target/lua53/src:$PATH"
         python3 tools/prepare_c_extensions.py
+    # Run the IT under bash: same shell as setup-java / cached wrapper dist.
+    - name: Real upstream C extension compatibility (portable subset)
+      timeout-minutes: 20
+      run: |
+        set -eu
+        export PATH="$PWD/target/lua53/src:$PATH"
         ./mvnw -B -Dtest=RealExtensionCompatibilityIT -Djacoco.skip=true test
         python3 tools/check_c_extension_gate.py \
           target/surefire-reports/TEST-com.github.esrrhs.javalua.RealExtensionCompatibilityIT.xml \
