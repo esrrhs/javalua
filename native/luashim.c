@@ -868,10 +868,10 @@ LUALIB_API int (luaL_execresult) (lua_State *L, int stat) {
     /*
      * l_inspectstat: use this platform's wait macros (not hand-rolled masks).
      */
-    if (WIFEXITED(stat)) {
-        stat = WEXITSTATUS(stat);
-    } else if (WIFSIGNALED(stat)) {
-        stat = WTERMSIG(stat);
+    if (LUASHIM_WIFEXITED(stat)) {
+        stat = LUASHIM_WEXITSTATUS(stat);
+    } else if (LUASHIM_WIFSIGNALED(stat)) {
+        stat = LUASHIM_WTERMSIG(stat);
         what = signalw;
     }
     return (int) luashim_call(ID_luaL_execresult, LUASHIM_HANDLE(L),

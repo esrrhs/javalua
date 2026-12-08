@@ -16,7 +16,11 @@
 #include <fcntl.h>
 #include <direct.h>
 
-#ifndef _Thread_local
+/* MinGW GCC wants __thread; MSVC wants __declspec(thread). */
+#if defined(__GNUC__)
+#undef _Thread_local
+#define _Thread_local __thread
+#elif !defined(_Thread_local)
 #define _Thread_local __declspec(thread)
 #endif
 
