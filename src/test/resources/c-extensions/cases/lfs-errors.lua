@@ -7,11 +7,13 @@ print(a, msg:match('No such file or directory'), errno)
 local ok, err = pcall(n.attributes, {})
 assert(not ok and type(err) == 'string')
 print(ok, err)
--- POSIX LFS errors inside dir(); Windows LFS may return an empty iterator.
-local next, state_or_err = n.dir(missing)
-if next == nil then
-  assert(type(state_or_err) == 'string')
+-- POSIX LFS luaL_error's inside dir(); Windows may return an empty iterator.
+local callOk, a1, a2 = pcall(n.dir, missing)
+if not callOk then
+  assert(type(a1) == 'string')
+elseif a1 == nil then
+  assert(type(a2) == 'string')
 else
-  assert(next(state_or_err) == nil)
+  assert(a1(a2) == nil)
 end
 assert(type(n.currentdir()) == 'string')
