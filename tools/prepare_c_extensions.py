@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -14,11 +15,36 @@ FIXTURES = ROOT / "src/test/resources/c-extensions"
 DEST = ROOT / "target/c-extensions"
 
 
+def host_platform():
+    if sys.platform.startswith("linux"):
+        return "linux"
+    if sys.platform == "darwin":
+        return "darwin"
+    if sys.platform in ("win32", "cygwin") or sys.platform.startswith("msys"):
+        return "windows"
+    return sys.platform
+
+
+def module_allowed(module, plat):
+    platforms = module.get("platforms")
+    if not platforms:
+        # Default: skip inherent POSIX-only modules on Windows.
+        name = module["module"]
+        if plat == "windows" and (name.startswith("posix.") or name == "socket.unix"):
+            return False
+        return True
+    return plat in platforms
+
+
+def shared_ext(plat):
+    return ".dll" if plat == "windows" else ".so"
+
+
 def main():
-    if sys.platform not in ("linux", "darwin"):
-        raise SystemExit("C extension gate currently supports Linux/macOS only")
+    plat = host_platform()
+    if plat not in ("linux", "darwin", "windows"):
+        raise SystemExit(f"C extension gate unsupported platform: {plat}")
     manifest = json.loads((FIXTURES / "manifest.json").read_text())
-    # Validate EVERY archive before compiling any of them. Never download/skip/fallback.
     seen = set()
     for module in manifest["modules"]:
         archive = FIXTURES / "upstream" / module["archive"]
@@ -30,40 +56,84 @@ def main():
             print(f"verified {module['archive']}: {actual}", flush=True)
             seen.add(key)
     stock = ROOT / "target/lua53/src"
-    if not (stock / "lua.h").is_file() or not (stock / "lua").is_file():
+    lua_bin = stock / ("lua.exe" if plat == "windows" else "lua")
+    if not (stock / "lua.h").is_file() or not lua_bin.is_file():
         raise SystemExit("Missing stock Lua 5.3.4: run sh tools/prepare_reference.sh first")
-    version = subprocess.check_output([str(stock / "lua"), "-v"], stderr=subprocess.STDOUT, timeout=10)
+    version = subprocess.check_output([str(lua_bin), "-v"], stderr=subprocess.STDOUT, timeout=10)
     if not version.startswith(b"Lua 5.3.4 "):
         raise SystemExit(f"Wrong oracle: {version!r}")
     compiler = shlex.split(os.environ.get("CC", "cc"))
     extracted = set()
+    built = []
     for module in manifest["modules"]:
+        if not module_allowed(module, plat):
+            print(f"skip {module['module']} on {plat}", flush=True)
+            continue
         archive_name = module["archive"]
         if archive_name not in extracted:
             with tarfile.open(FIXTURES / "upstream" / archive_name) as archive:
-                # Python's data filter refuses traversal, absolute paths and device files.
                 archive.extractall(DEST / "sources", filter="data")
             extracted.add(archive_name)
         source = DEST / "sources" / module["directory"]
-        relative = module.get("output", module["module"] + ".so")
+        relative = module.get("output", module["module"] + shared_ext(plat))
+        if plat == "windows" and relative.endswith(".so"):
+            relative = relative[:-3] + ".dll"
+        sources = list(module["sources"])
+        if plat == "windows" and module["module"] == "socket.core":
+            sources = [("src/wsocket.c" if s == "src/usocket.c" else s) for s in sources]
         for lane, headers in (("stock", stock), ("shim", ROOT / "native/lua")):
             output = DEST / lane / relative
             output.parent.mkdir(parents=True, exist_ok=True)
-            cmd = compiler + ["-shared", "-fPIC", "-O2", "-I", str(headers),
-                              "-o", str(output)]
-            if sys.platform == "darwin":
+            if plat == "windows":
+                cmd = compiler + ["-shared", "-O2", "-I", str(headers), "-o", str(output)]
+            else:
+                cmd = compiler + ["-shared", "-fPIC", "-O2", "-I", str(headers),
+                                  "-o", str(output)]
+            if plat == "darwin":
                 cmd += ["-undefined", "dynamic_lookup"]
+            if plat == "windows":
+                # Link against stock lua53.dll or shim import library.
+                if lane == "stock":
+                    cmd += ["-L", str(stock), "-llua53"]
+                else:
+                    implib = ROOT / "src/main/resources/native/windows-x86_64/libluashim.dll.a"
+                    if not implib.is_file():
+                        raise SystemExit(f"Missing Windows shim import lib: {implib}")
+                    cmd += [str(implib)]
+                if module["module"] in ("socket.core", "mime.core"):
+                    cmd += ["-lws2_32"]
             for include in module.get("includes", []):
                 cmd += ["-I", str(source / include)]
             cmd += ["-D" + d for d in module.get("defines", [])]
-            if sys.platform == "darwin":
+            if plat == "darwin":
                 cmd += ["-D" + d for d in module.get("darwin_defines", [])]
-            cmd += [str(source / s) for s in module["sources"]]
+            if plat == "windows":
+                cmd += ["-D" + d for d in module.get("windows_defines", [])]
+            cmd += [str(source / s) for s in sources]
             cmd += list(module.get("libs", []))
-            cmd += ["-lm"]
+            if plat != "windows":
+                cmd += ["-lm"]
             print(shlex.join(cmd), flush=True)
             subprocess.run(cmd, check=True, timeout=120)
+            built.append(module["module"])
+    # Install LuaSocket pure-Lua files for high-level framing helpers / docs.
+    lua_dest = DEST / "lua"
+    if "luasocket-3.1.0.tar.gz" in extracted or (DEST / "sources/luasocket-3.1.0").is_dir():
+        src_lua = DEST / "sources/luasocket-3.1.0/src"
+        if src_lua.is_dir():
+            lua_dest.mkdir(parents=True, exist_ok=True)
+            for name in ("socket.lua", "mime.lua", "ltn12.lua", "url.lua", "tp.lua",
+                         "headers.lua", "http.lua", "smtp.lua", "ftp.lua", "mbox.lua"):
+                src = src_lua / name
+                if src.is_file():
+                    if name in ("socket.lua", "mime.lua", "ltn12.lua"):
+                        shutil.copy2(src, lua_dest / name)
+                    else:
+                        sock = lua_dest / "socket"
+                        sock.mkdir(exist_ok=True)
+                        shutil.copy2(src, sock / name)
     (DEST / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (DEST / "built-modules.json").write_text(json.dumps(sorted(set(built)), indent=2) + "\n")
 
 
 if __name__ == "__main__":

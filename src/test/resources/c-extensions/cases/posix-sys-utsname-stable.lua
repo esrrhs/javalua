@@ -1,0 +1,5 @@
+local n = require('posix.sys.utsname')
+local a = assert(n.uname())
+local b = assert(n.uname())
+assert(a.sysname == b.sysname and a.machine == b.machine)
+print(a.sysname)

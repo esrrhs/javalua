@@ -185,10 +185,8 @@ jobs:
         retention-days: 14
 
   conformance-windows:
-    # luashim is still POSIX (dlopen / posix_spawn / waitpid / newlocale), so
-    # this job does not build the JNI shim or run package.loadlib / C-module
-    # gates. It does build a MinGW PUC-Rio 5.3.4 oracle and runs the portable
-    # language/VM/stdlib subset in pure-Java mode.
+    # Pure-Java portable subset plus cmd.exe-aligned process cases. A separate
+    # native Windows job builds luashim.dll and runs the portable C-module gate.
     runs-on: windows-latest
     name: Portable conformance (Windows, Java, Lua 5.3.4)
     timeout-minutes: 60
@@ -263,6 +261,94 @@ jobs:
           target/rt/
         if-no-files-found: error
         retention-days: 14
+
+
+  conformance-windows-native:
+    # Builds luashim.dll (LoadLibrary / CreateProcess / cmd.exe) and runs the
+    # portable upstream C modules (no luaposix / socket.unix).
+    runs-on: windows-latest
+    name: Native C modules (Windows, Lua 5.3.4)
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      LUA53_BIN: target/lua53/src/lua.exe
+      LUAC53_BIN: target/lua53/src/luac.exe
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      C_EXTENSION_EXPECTED: "156"
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up JDK 21
+      uses: actions/setup-java@v6
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: 'maven'
+    - name: Ensure python3 is on PATH
+      run: |
+        set -eu
+        if command -v python3 >/dev/null 2>&1; then python3 --version; exit 0; fi
+        py=$(command -v python || true)
+        mkdir -p "$HOME/bin"
+        printf '#!/bin/sh\nexec "%s" "$@"\n' "$py" > "$HOME/bin/python3"
+        chmod +x "$HOME/bin/python3"
+        echo "$HOME/bin" >> "$GITHUB_PATH"
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: MINGW64
+        update: false
+        install: mingw-w64-x86_64-gcc mingw-w64-x86_64-make make
+        path-type: inherit
+    - name: Build checksum-pinned PUC-Rio 5.3.4 and test corpus
+      shell: msys2 {0}
+      run: sh tools/prepare_reference.sh
+    - name: Build luashim.dll
+      shell: msys2 {0}
+      run: sh native/build.sh
+    - name: Real upstream C extension compatibility (portable subset)
+      shell: msys2 {0}
+      timeout-minutes: 20
+      run: |
+        set -eu
+        export PATH="$PWD/target/lua53/src:$PATH"
+        python3 tools/prepare_c_extensions.py
+        ./mvnw -B -Dtest=RealExtensionCompatibilityIT -Djacoco.skip=true test
+        python3 tools/check_c_extension_gate.py \
+          target/surefire-reports/TEST-com.github.esrrhs.javalua.RealExtensionCompatibilityIT.xml \
+          "$C_EXTENSION_EXPECTED"
+    - name: Upload Windows native diagnostics
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: windows-native-c-extensions
+        path: |
+          target/surefire-reports/
+          reports/c-extension/latest/
+          src/main/resources/native/windows-x86_64/
+        if-no-files-found: ignore
+        retention-days: 14
+
+  luasec-optional:
+    # Optional OpenSSL-backed probe. Never merged into the mandatory C gate.
+    runs-on: ubuntu-latest
+    name: LuaSec optional probe
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-java@v6
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: 'maven'
+    - name: Install OpenSSL headers
+      run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+    - name: Prepare stock Lua 5.3.4
+      run: sh tools/prepare_reference.sh
+    - name: LuaSec optional compile/load smoke
+      run: sh tools/test_luasec_optional.sh
 
   coverage:
     needs: conformance

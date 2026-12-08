@@ -1,0 +1,8 @@
+local n = require('posix.dirent')
+assert(type(n.files) == 'function' or type(n.dir) == 'function')
+assert(type(n.version) == 'string' and n.version:find('posix.dirent', 1, true))
+assert(n == require('posix.dirent'))
+local path = assert(package.searchpath('posix.dirent', package.cpath))
+local loader = assert(package.loadlib(path, 'luaopen_posix_dirent'))
+assert(type(loader()) == 'table')
+print(n.version)

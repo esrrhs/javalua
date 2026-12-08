@@ -1,0 +1,6 @@
+local n = require('posix.sys.utsname')
+assert(type(n.uname) == 'function')
+assert(type(n.version) == 'string' and n.version:find('sys.utsname', 1, true))
+local path = assert(package.searchpath('posix.sys.utsname', package.cpath))
+assert(package.loadlib(path, 'luaopen_posix_sys_utsname'))
+print(n.version)

@@ -169,7 +169,10 @@ public final class Vm {
                 case OpCode.OP_NEWTABLE: {
                     int b = OpCode.getArgB(i);
                     int c = OpCode.getArgC(i);
-                    LuaTable t = new LuaTable(fb2int(b), fb2int(c));
+                    int asize = fb2int(b);
+                    int hsize = fb2int(c);
+                    L.executionControl.chargeHeap(64L + (long) asize * 24L + (long) hsize * 48L);
+                    LuaTable t = new LuaTable(asize, hsize);
                     L.stack[ra].setTable(t);
                     break;
                 }

@@ -53,5 +53,14 @@ esac
 
 echo "编 $PLAT/$LIB  (CC=$CC, JAVA_HOME=$JAVA_HOME)"
 # shellcheck disable=SC2086
-$CC -shared -fPIC -O2 -Wall $INCLUDE -o "$OUT/$LIB" "$HERE/luashim.c"
-echo "-> $OUT/$LIB"
+case "$OS" in
+  CYGWIN*|MINGW*|MSYS*)
+    # Windows extensions must link an import library; there is no RTLD_GLOBAL.
+    $CC -shared -O2 -Wall $INCLUDE -o "$OUT/$LIB" "$HERE/luashim.c"       -Wl,--export-all-symbols -Wl,--out-implib,"$OUT/libluashim.dll.a"
+    echo "-> $OUT/$LIB and libluashim.dll.a"
+    ;;
+  *)
+    $CC -shared -fPIC -O2 -Wall $INCLUDE -o "$OUT/$LIB" "$HERE/luashim.c"
+    echo "-> $OUT/$LIB"
+    ;;
+esac

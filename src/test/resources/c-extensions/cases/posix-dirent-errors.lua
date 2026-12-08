@@ -1,0 +1,6 @@
+local n = require('posix.dirent')
+local ok, err = pcall(n.files, '/no/such/dir/javalua_posix_dirent')
+assert(not ok and type(err) == 'string')
+ok, err = pcall(n.dir, '/no/such/dir/javalua_posix_dirent')
+assert(not ok and type(err) == 'string')
+print('ok')

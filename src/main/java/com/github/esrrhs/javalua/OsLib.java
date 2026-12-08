@@ -879,7 +879,7 @@ public final class OsLib {
     private static int executeJava(LuaState L, String cmd) {
         Process p;
         try {
-            p = new ProcessBuilder("sh", "-c", cmd).start();
+            p = new ProcessBuilder(LuaAux.shellCommand(cmd)).start();
             // 子进程的输出必须抄到 L.out 上，不能用 inheritIO：后者走的是
             // 进程的文件描述符，脚本里换掉的输出流接不到，于是
             // os.execute("nosuch") 连「command not found」都看不见

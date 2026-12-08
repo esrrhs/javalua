@@ -1,0 +1,6 @@
+local n = require('posix.utime')
+assert(type(n.utime) == 'function')
+assert(type(n.version) == 'string' and n.version:find('posix.utime', 1, true))
+local path = assert(package.searchpath('posix.utime', package.cpath))
+assert(package.loadlib(path, 'luaopen_posix_utime'))
+print(n.version)

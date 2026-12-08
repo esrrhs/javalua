@@ -1162,11 +1162,13 @@ public final class LuaState {
      * 长字符串不驻留（{@link StringPool#intern} 里判），与上游一致。
      */
     public LuaString newString(byte[] bytes) {
+        executionControl.chargeHeap(24L + (bytes == null ? 0 : bytes.length));
         return strings.intern(LuaString.of(bytes));
     }
 
     /** {@link #newString(byte[])} 的带区间形态 */
     public LuaString newString(byte[] buf, int off, int len) {
+        executionControl.chargeHeap(24L + Math.max(0, len));
         return strings.intern(LuaString.of(buf, off, len));
     }
 
@@ -1276,6 +1278,7 @@ public final class LuaState {
         while (cap < n) {
             cap *= 2;
         }
+        executionControl.chargeHeap((long) (cap - stack.length) * 48L);
         LuaValue[] bigger = new LuaValue[cap];
         System.arraycopy(stack, 0, bigger, 0, stack.length);
         for (int i = stack.length; i < cap; i++) {

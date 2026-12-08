@@ -1053,7 +1053,7 @@ public final class IoLib {
             if (NativeBridge.AVAILABLE) {
                 popenSpawn(L, f, filename, forRead);
             } else {
-                ProcessBuilder pb = new ProcessBuilder("sh", "-c", filename);
+                ProcessBuilder pb = new ProcessBuilder(LuaAux.shellCommand(filename));
                 /*
                  * 重定向必须在 {@code start()} <b>之前</b>设好 —— {@code ProcessBuilder}
                  * 是在 {@code start} 那一刻才照这份配置去摆 fd 的，之后再改不影响已

@@ -1,0 +1,5 @@
+local n = require('posix.sys.time')
+local t = assert(n.gettimeofday())
+assert(type(t.tv_sec) == 'number' and t.tv_sec > 0)
+assert(type(t.tv_usec) == 'number' and t.tv_usec >= 0 and t.tv_usec < 1000000)
+print(type(t.tv_sec), type(t.tv_usec))

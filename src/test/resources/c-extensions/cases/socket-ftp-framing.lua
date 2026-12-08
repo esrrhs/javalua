@@ -1,0 +1,18 @@
+
+-- Local FTP-like control dialog over loopback (no external network).
+local core = require('socket.core')
+local srv = assert(core.tcp()); srv:settimeout(3)
+assert(srv:bind('127.0.0.1', 0)); assert(srv:listen(1))
+local ip, port = srv:getsockname()
+local cli = assert(core.tcp()); cli:settimeout(3)
+assert(cli:connect(ip, tonumber(port)))
+local peer = assert(srv:accept()); peer:settimeout(3)
+peer:send('220 ftp ready\r\n')
+assert(cli:receive('*l'):find('220', 1, true))
+cli:send('USER anonymous\r\n')
+assert(peer:receive('*l'):find('USER', 1, true))
+peer:send('331 password\r\n')
+assert(cli:receive('*l'):find('331', 1, true))
+cli:send('QUIT\r\n'); peer:receive('*l'); peer:send('221 bye\r\n')
+cli:close(); peer:close(); srv:close()
+print('ftp-ok')

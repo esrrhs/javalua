@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "case_count": 54,
-  "test_count": 216,
+  "case_count": 94,
+  "test_count": 376,
   "modules": [
     {
       "module": "lpeg",
@@ -180,6 +180,169 @@
       "output": "posix/errno.so",
       "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
       "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95"
+    },
+    {
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95",
+      "module": "posix.libgen",
+      "sources": [
+        "ext/posix/libgen.c"
+      ],
+      "output": "posix/libgen.so"
+    },
+    {
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95",
+      "module": "posix.dirent",
+      "sources": [
+        "ext/posix/dirent.c"
+      ],
+      "output": "posix/dirent.so"
+    },
+    {
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95",
+      "module": "posix.glob",
+      "sources": [
+        "ext/posix/glob.c"
+      ],
+      "output": "posix/glob.so"
+    },
+    {
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95",
+      "module": "posix.sys.utsname",
+      "sources": [
+        "ext/posix/sys/utsname.c"
+      ],
+      "output": "posix/sys/utsname.so"
+    },
+    {
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95",
+      "module": "posix.sys.time",
+      "sources": [
+        "ext/posix/sys/time.c"
+      ],
+      "output": "posix/sys/time.so"
+    },
+    {
+      "version": "39",
+      "archive": "luaposix-39.tar.gz",
+      "sha256": "4b7adce5bae6f02523bc6efb6e0c778a2f42cd555f48391f8c8c070f6f408709",
+      "url": "https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v39",
+      "directory": "luaposix-39",
+      "license": "MIT, LICENSE",
+      "defines": [
+        "PACKAGE=\"luaposix\"",
+        "VERSION=\"39\""
+      ],
+      "includes": [
+        "ext/include"
+      ],
+      "revision": "71638fb00c93a38d64daeccdeecedf2a44498006",
+      "tag_object": "466f4a2c5e970e3638f2ab69eff28385e2117f95",
+      "module": "posix.utime",
+      "sources": [
+        "ext/posix/utime.c"
+      ],
+      "output": "posix/utime.so"
+    },
+    {
+      "module": "socket.unix",
+      "version": "3.1.0",
+      "archive": "luasocket-3.1.0.tar.gz",
+      "sha256": "bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e",
+      "url": "https://codeload.github.com/lunarmodules/luasocket/tar.gz/refs/tags/v3.1.0",
+      "directory": "luasocket-3.1.0",
+      "license": "MIT, LICENSE",
+      "sources": [
+        "src/buffer.c",
+        "src/auxiliar.c",
+        "src/options.c",
+        "src/timeout.c",
+        "src/io.c",
+        "src/usocket.c",
+        "src/unix.c",
+        "src/unixstream.c",
+        "src/unixdgram.c",
+        "src/compat.c"
+      ],
+      "defines": [],
+      "darwin_defines": [
+        "UNIX_HAS_SUN_LEN"
+      ],
+      "output": "socket/unix.so",
+      "revision": "95b7efa9da506ef968c1347edf3fc56370f0deed",
+      "platforms": [
+        "linux",
+        "darwin"
+      ]
     }
   ]
 }

@@ -108,7 +108,7 @@ added to the base library. `sh tools/test_legacy_module.sh` compares a small
 |---|---|---|---|
 | Linux x86-64 | yes | yes | full native/Java matrix, coverage, extension gate, legacy module |
 | macOS x86-64 / arm64 | yes | yes | full native/Java matrix, extension gate, legacy module (coverage still merged from Linux only) |
-| Windows x86-64 | portable language/VM/stdlib subset | not built | MinGW PUC-Rio 5.3.4 oracle + pure-Java portable tests; see notes below |
+| Windows x86-64 | portable language/VM/stdlib + portable process cases | `luashim.dll` in native Windows job | MinGW oracle; pure-Java portable tests; separate native C-module subset (no luaposix/unix) |
 
 ## Verification
 
@@ -141,14 +141,14 @@ is not merged from macOS artifacts.
 
 Windows CI builds a MinGW PUC-Rio 5.3.4 oracle and runs the portable classes
 listed in `tools/windows_portable_tests.txt` under `-Djavalua.nonative=true`.
-That subset covers language, VM, bytecode and stdlib tests that do not need a
-Unix shell. It does **not** build `luashim` or run `package.loadlib` / real
-C-module gates: the shim still depends on POSIX `dlopen`, `posix_spawn`,
-`waitpid` and `newlocale`. JavaLua's `os.execute` / `io.popen` always spawn
-`sh -c`, while stock Windows Lua uses `cmd.exe`, so `IoLibTest`, `OsLibTest`,
-`RuntimeTest`, `PackageLibTest` and the upstream suite stay off that job
-rather than going red for known process-model differences. Static analysis
-and the performance-harness job remain Linux-only.
+On Windows, `os.execute` / `io.popen` spawn `cmd.exe /c` (matching stock Windows
+Lua); elsewhere they still use `sh -c`. Full `IoLibTest`/`OsLibTest`/
+`RuntimeTest`/`PackageLibTest` stay off the portable list because their corpora
+are Unix-shell oriented; `PortableProcessDiffTest` covers portable echo/exit/
+popen cases. A separate native Windows job builds `luashim.dll` (LoadLibrary /
+CreateProcess) and runs the portable C-module gate (no luaposix / `socket.unix`).
+LuaSec stays an optional, checksum-pinned CI probe. Static analysis and the
+performance-harness job remain Linux-only.
 
 ### Known divergences
 

@@ -20,8 +20,8 @@ class GateTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.xml = Path(self.tmp.name) / "report.xml"
         self.suite = ET.Element("testsuite", name="com.github.esrrhs.javalua.RealExtensionCompatibilityIT",
-                                tests="216", skipped="0", failures="0", errors="0")
-        for i in range(216):
+                                tests="376", skipped="0", failures="0", errors="0")
+        for i in range(376):
             ET.SubElement(self.suite, "testcase", name=str(i))
 
     def check(self):
