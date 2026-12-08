@@ -102,7 +102,7 @@ gitignore，按机器现编），开箱用到的是纯 Java 那条路：`io` 走
 |---|---|---|---|
 | Linux x86-64 | 支持 | 支持 | 完整 native/Java 矩阵、覆盖率、扩展闸门、旧模块 |
 | macOS x86-64 / arm64 | 支持 | 支持 | 完整 native/Java 矩阵、扩展闸门、旧模块（覆盖率仍只合并 Linux 产物） |
-| Windows x86-64 | 可移植的语言/VM/标准库子集 | 不构建 | MinGW PUC-Rio 5.3.4 参考实现 + 纯 Java 可移植用例；见下方说明 |
+| Windows x86-64 | 可移植语言/VM/stdlib + 可移植进程用例 | native Windows job 编 `luashim.dll` | MinGW 参考；纯 Java 可移植用例；另有可移植 C 模块子集（不含 luaposix/unix） |
 
 ## 正确性验证
 
