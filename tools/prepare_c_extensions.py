@@ -30,7 +30,7 @@ def module_allowed(module, plat):
     if not platforms:
         # Default: skip inherent POSIX-only modules on Windows.
         name = module["module"]
-        if plat == "windows" and (name.startswith("posix.") or name == "socket.unix"):
+        if plat == "windows" and (name.startswith("posix.") or name in ("socket.unix", "socket.serial")):
             return False
         return True
     return plat in platforms

@@ -12,10 +12,10 @@ Prerequisites: JDK 21+, a C compiler (`CC`, default `cc`), make, Python with
 Linux x86-64 remains the coverage-merge platform. macOS (the GitHub
 `macos-latest` runner) now also runs the full native/pure-Java suite, then this
 extension gate and the legacy-module gate in the native lane. Windows CI builds `luashim.dll` and runs the portable subset of this gate
-(no luaposix / `socket.unix`): 39 scripts × main/coroutine = **78** tests. On Windows the
+(no luaposix / `socket.unix` / `socket.serial`): 39 scripts × main/coroutine = **78** tests. On Windows the
 oracle loads `stock/` DLLs (linked to `lua53.dll`) while JavaLua loads `shim/` DLLs
 (linked to `luashim.dll`); a single DLL cannot satisfy both without Linux-style
-`RTLD_GLOBAL`. Linux/macOS run the full 376-case matrix.
+`RTLD_GLOBAL`. Linux/macOS run the full 380-case matrix.
 No additional system Lua, luarocks, installed extensions, locale pack or external
 C library is needed.
 
@@ -71,13 +71,14 @@ fixtures, **not application runtime dependencies**.
 | luaposix `posix.utime` | v39, same archive | utime touch/times; errors/recovery |
 | LuaSocket loopback framing | lunarmodules 3.1.0 | HTTP/SMTP/FTP control dialogs on 127.0.0.1 only |
 | LuaSocket `socket.unix` | lunarmodules 3.1.0 | Unix stream bind/connect/send/receive (POSIX only) |
+| LuaSocket `socket.serial` | lunarmodules 3.1.0 | Open a local named FIFO created by the script (`mkfifo`), non-blocking send/receive loopback, `timeout` when empty, missing-device error (POSIX only) |
 
 For each listed artifact we build a `.so` against **stock 5.3.4 headers** and another
-against **our shim headers** (eighteen builds). Dotted module names are written as
+against **our shim headers** (34 builds). Dotted module names are written as
 `mime/core.so`, `socket/core.so` and `posix/*.so` so `require` with `package.cpath`
 `?.so` finds them. Both binaries run on **both engines** to catch header/ABI drift.
-Each of 94 scripts runs in main-thread and coroutine contexts: **376 differential
-JUnit cases / 752 engine script executions**.
+Each of 95 scripts runs in main-thread and coroutine contexts: **380 differential
+JUnit cases / 760 engine script executions**.
 
 The stock execution must exit zero and reach a per-case completion sentinel. The
 Java execution must return no uncaught error. stdout/error messages are compared
@@ -86,13 +87,20 @@ Assertions also check meaningful behavior, return arity/types and recovery, so
 "both engines failed the same way" cannot pass. String-key traversal order and
 random addresses are not printed. `LC_ALL=C` is set for reproducible error text.
 
-This does **not** establish support for LuaSec (see optional CI job), LuaSocket
-serial ports (needs a stable PTY fixture; omitted as flaky), remote-host network
+This does **not** establish support for LuaSec (see optional CI job), hardware/PTY
+serial ports, remote-host network
 I/O, the rest of luaposix (`fork`, signals, `unistd` process control, and other
 submodules),
 modules that access Lua's private structs, other Lua ABIs, arbitrary module
 releases, Windows, allocator replacement, finalizer/GC timing, cross-C-frame
 continuations, thread safety, or all functions of even these pinned artifacts.
+`socket.serial` is covered through a named FIFO rather than a pseudo-terminal: a PTY
+needs a master process kept open for the lifetime of both engine runs and returns EIO
+once the slave side closes, which is a flaky fixture. A FIFO is created and removed by
+the case itself, so the comparison is deterministic. It exercises the serial object's
+open/send/receive/timeout/error paths, not tty line discipline, baud rates or real
+hardware.
+
 LuaSec remains outside this mandatory gate because it needs a host OpenSSL/LibreSSL at compile and run
 time, and those versions differ across Linux and macOS runners; a mandatory
 no-skip gate cannot depend on that. Those gaps are untested or outside this
@@ -127,7 +135,7 @@ The script moves its XML from Surefire to that directory, so the suite is presen
 only once in artifacts and is not added to ordinary full-suite XML totals. The script disables
 JaCoCo for its dedicated invocation, leaving the existing native/java execution
 data untouched. It runs 11 Python tooling/negative-control checks as well as the
-216-case integration suite and enforces exactly 376 executed, zero skips/errors.
+216-case integration suite and enforces exactly 380 executed, zero skips/errors.
 
 For an isolated local developer invocation after preparation:
 
@@ -161,6 +169,6 @@ dotted `luaL_pushmodule`, upvalues and a name conflict. Four cases, no skips.
 To update a fixture deliberately: obtain the original release archive, review its
 license and source changes, replace its archive and update the recorded checksum
 and revision, then rerun both header variants and review differential results.
-Changing the 94-case corpus also requires intentionally updating the exact count
+Changing the 95-case corpus also requires intentionally updating the exact count
 in the Java factory and report checker. Do not weaken counts or skip a failing
 module just to make the build green.

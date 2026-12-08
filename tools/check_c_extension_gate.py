@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 def check(path, expected=None):
     if expected is None:
-        expected = int(os.environ.get("C_EXTENSION_EXPECTED", "376"))
+        expected = int(os.environ.get("C_EXTENSION_EXPECTED", "380"))
     suite = ET.parse(path).getroot()
     cases = suite.findall("testcase")
     if not suite.get("name", "").endswith(".RealExtensionCompatibilityIT"):

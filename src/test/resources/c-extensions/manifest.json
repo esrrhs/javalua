@@ -343,6 +343,38 @@
         "linux",
         "darwin"
       ]
+    },
+    {
+      "module": "socket.serial",
+      "version": "3.1.0",
+      "archive": "luasocket-3.1.0.tar.gz",
+      "sha256": "bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e",
+      "url": "https://codeload.github.com/lunarmodules/luasocket/tar.gz/refs/tags/v3.1.0",
+      "directory": "luasocket-3.1.0",
+      "license": "MIT, LICENSE",
+      "sources": [
+        "src/serial.c",
+        "src/buffer.c",
+        "src/auxiliar.c",
+        "src/options.c",
+        "src/timeout.c",
+        "src/io.c",
+        "src/usocket.c",
+        "src/unix.c",
+        "src/unixstream.c",
+        "src/unixdgram.c",
+        "src/compat.c"
+      ],
+      "defines": [],
+      "darwin_defines": [
+        "UNIX_HAS_SUN_LEN"
+      ],
+      "output": "socket/serial.so",
+      "revision": "95b7efa9da506ef968c1347edf3fc56370f0deed",
+      "platforms": [
+        "linux",
+        "darwin"
+      ]
     }
   ]
 }
