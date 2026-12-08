@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Lua 状态 —— 对应 {@code lstate.h} 的 {@code lua_State} 与 {@code ldo.c} 的
@@ -1162,7 +1163,8 @@ public final class LuaState {
      * 长字符串不驻留（{@link StringPool#intern} 里判），与上游一致。
      */
     public LuaString newString(byte[] bytes) {
-        executionControl.chargeHeap(24L + (bytes == null ? 0 : bytes.length));
+        Objects.requireNonNull(bytes, "bytes");
+        executionControl.chargeHeap(24L + bytes.length);
         return strings.intern(LuaString.of(bytes));
     }
 

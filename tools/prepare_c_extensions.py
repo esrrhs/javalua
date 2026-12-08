@@ -91,17 +91,20 @@ def main():
                                   "-o", str(output)]
             if plat == "darwin":
                 cmd += ["-undefined", "dynamic_lookup"]
+            # Windows link libs must follow objects: GNU ld does not rescan
+            # earlier archives for symbols introduced by later .c inputs.
+            win_libs = []
             if plat == "windows":
                 # Link against stock lua53.dll or shim import library.
                 if lane == "stock":
-                    cmd += ["-L", str(stock), "-llua53"]
+                    win_libs += ["-L", str(stock), "-llua53"]
                 else:
                     implib = ROOT / "src/main/resources/native/windows-x86_64/libluashim.dll.a"
                     if not implib.is_file():
                         raise SystemExit(f"Missing Windows shim import lib: {implib}")
-                    cmd += [str(implib)]
+                    win_libs.append(str(implib))
                 if module["module"] in ("socket.core", "mime.core"):
-                    cmd += ["-lws2_32"]
+                    win_libs.append("-lws2_32")
             for include in module.get("includes", []):
                 cmd += ["-I", str(source / include)]
             cmd += ["-D" + d for d in module.get("defines", [])]
@@ -113,6 +116,8 @@ def main():
             cmd += list(module.get("libs", []))
             if plat != "windows":
                 cmd += ["-lm"]
+            else:
+                cmd += win_libs
             print(shlex.join(cmd), flush=True)
             subprocess.run(cmd, check=True, timeout=120)
             built.append(module["module"])

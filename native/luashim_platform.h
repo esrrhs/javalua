@@ -24,6 +24,14 @@
 #define _Thread_local __declspec(thread)
 #endif
 
+/* MSVCRT uses underscored names; keep call sites portable. */
+#ifndef popen
+#define popen _popen
+#endif
+#ifndef pclose
+#define pclose _pclose
+#endif
+
 typedef CRITICAL_SECTION luashim_mutex_t;
 #define LUASHIM_MUTEX_INIT(m) InitializeCriticalSection(&(m))
 #define LUASHIM_MUTEX_LOCK(m) EnterCriticalSection(&(m))
