@@ -1,0 +1,15 @@
+
+local unix = require('socket.unix')
+local path = '$DATA/javalua-unix.sock'
+os.remove(path)
+local srv = assert(unix())
+assert(srv:bind(path))
+assert(srv:listen(1))
+local cli = assert(unix())
+assert(cli:connect(path))
+local peer = assert(srv:accept())
+assert(cli:send('ping') == 4)
+local data = assert(peer:receive(4))
+assert(data == 'ping')
+peer:close(); cli:close(); srv:close(); os.remove(path)
+print(data)

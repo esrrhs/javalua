@@ -1,0 +1,6 @@
+local n = require('posix.sys.time')
+assert(type(n.gettimeofday) == 'function')
+assert(type(n.version) == 'string' and n.version:find('sys.time', 1, true))
+local path = assert(package.searchpath('posix.sys.time', package.cpath))
+assert(package.loadlib(path, 'luaopen_posix_sys_time'))
+print(n.version)

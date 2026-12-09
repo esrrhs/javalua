@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Lua 状态 —— 对应 {@code lstate.h} 的 {@code lua_State} 与 {@code ldo.c} 的
@@ -1162,11 +1163,14 @@ public final class LuaState {
      * 长字符串不驻留（{@link StringPool#intern} 里判），与上游一致。
      */
     public LuaString newString(byte[] bytes) {
+        Objects.requireNonNull(bytes, "bytes");
+        executionControl.chargeHeap(24L + bytes.length);
         return strings.intern(LuaString.of(bytes));
     }
 
     /** {@link #newString(byte[])} 的带区间形态 */
     public LuaString newString(byte[] buf, int off, int len) {
+        executionControl.chargeHeap(24L + Math.max(0, len));
         return strings.intern(LuaString.of(buf, off, len));
     }
 
@@ -1276,6 +1280,7 @@ public final class LuaState {
         while (cap < n) {
             cap *= 2;
         }
+        executionControl.chargeHeap((long) (cap - stack.length) * 48L);
         LuaValue[] bigger = new LuaValue[cap];
         System.arraycopy(stack, 0, bigger, 0, stack.length);
         for (int i = stack.length; i < cap; i++) {

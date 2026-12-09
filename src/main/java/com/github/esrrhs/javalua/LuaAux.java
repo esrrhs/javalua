@@ -69,6 +69,24 @@ public final class LuaAux {
         return new File(isWindows() ? "NUL" : "/dev/null");
     }
 
+    /**
+     * Host shell argv for {@code os.execute} / {@code io.popen}.
+     * Unix matches stock Lua's {@code execl("/bin/sh","sh","-c",cmd)};
+     * Windows matches stock Lua / MSVCRT {@code system}/{@code _popen}, which
+     * run {@code cmd.exe /c}.
+     */
+    static String[] shellCommand(String cmd) {
+        if (isWindows()) {
+            return new String[] {"cmd.exe", "/c", cmd};
+        }
+        return new String[] {"sh", "-c", cmd};
+    }
+
+    /** {@code argv[0]} label used in shell diagnostics ({@code sh} vs {@code cmd.exe}). */
+    static String shellName() {
+        return isWindows() ? "cmd.exe" : "sh";
+    }
+
     /* ==================== 字节缓冲区 ==================== */
 
     /**

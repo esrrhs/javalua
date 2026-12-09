@@ -1,0 +1,5 @@
+local n = require('posix.sys.time')
+local a = assert(n.gettimeofday())
+local b = assert(n.gettimeofday())
+assert(b.tv_sec > a.tv_sec or (b.tv_sec == a.tv_sec and b.tv_usec >= a.tv_usec))
+print(b.tv_sec - a.tv_sec)

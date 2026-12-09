@@ -1,0 +1,7 @@
+local n = require('posix.glob')
+assert(type(n.glob) == 'function')
+assert(type(n.version) == 'string' and n.version:find('posix.glob', 1, true))
+assert(n.GLOB_NOMATCH ~= nil)
+local path = assert(package.searchpath('posix.glob', package.cpath))
+assert(package.loadlib(path, 'luaopen_posix_glob'))
+print(n.version, n.GLOB_NOMATCH)

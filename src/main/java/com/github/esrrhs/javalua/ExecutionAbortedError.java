@@ -10,7 +10,7 @@ public final class ExecutionAbortedError extends Error {
 
     /** The first terminal condition observed for the state family. */
     public enum Reason {
-        INSTRUCTION_BUDGET, DEADLINE, CANCELLED
+        INSTRUCTION_BUDGET, DEADLINE, CANCELLED, HEAP_QUOTA
     }
 
     private final Reason reason;

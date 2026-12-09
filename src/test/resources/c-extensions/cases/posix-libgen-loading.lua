@@ -1,0 +1,8 @@
+local n = require('posix.libgen')
+assert(type(n.basename) == 'function' and type(n.dirname) == 'function')
+assert(type(n.version) == 'string' and n.version:find('posix.libgen', 1, true))
+assert(n == require('posix.libgen'))
+local path = assert(package.searchpath('posix.libgen', package.cpath))
+local loader = assert(package.loadlib(path, 'luaopen_posix_libgen'))
+assert(type(loader()) == 'table')
+print(n.version)

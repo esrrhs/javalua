@@ -99,20 +99,27 @@ Even the restricted profile is **not** a secure isolation boundary for hostile c
   A blocking or CPU-bound Java/C callback or a single long library operation is not
   preempted. A callback that never returns can defeat the deadline forever. Trusted
   callbacks must be bounded/cooperative; use a separate process for a hard kill limit.
-* No heap quota is implemented. Large tables/strings, parser/undumper allocations,
-  pattern matching, sorting and other single library operations may consume memory
-  or CPU between checks. An instruction allowance does not imply an allocation bound.
-  Loading/parsing is not VM dispatch and is not interrupted by these controls. Bound
-  source/chunk size and prohibit untrusted binary chunks at the host boundary.
+* An optional approximate heap quota may be enabled with
+  `reset(instructions, timeout, heapBytes)`. `-1` keeps the historical unlimited
+  default; the two-argument `reset` always clears any quota. Accounting charges
+  VM-created strings (`LuaState.newString`), `OP_NEWTABLE` sizes and stack growth
+  observed on this state family. It is **not** the true JVM heap, retained size,
+  native memory, parser/undumper cost, pattern matching, sorting, or host-side
+  allocations. Large single library operations may still allocate between checks.
+  An instruction allowance still does not imply an allocation bound unless a heap
+  quota is also set. Loading/parsing is not VM dispatch and is not interrupted by
+  these controls. Bound source/chunk size and prohibit untrusted binary chunks at
+  the host boundary. This remains cooperative host accounting, not process isolation.
+* Process isolation is **not** provided by these APIs. For hostile tenants or hard
+  memory/CPU guarantees, run JavaLua in an OS-isolated worker with cgroup/job-object
+  limits, bounded IPC and an external watchdog. A cooperative in-process quota is
+  intentionally not advertised as that boundary.
 * JVM `OutOfMemoryError`, stack exhaustion, VM bugs, native crashes, reflection exposed
   by a callback, process exits and unsafe native extensions are not contained.
 * Lua code, host callbacks and native extensions share a process and address space.
   Callbacks/extensions are trusted: one that catches `Throwable` and loops, disables
   controls through host APIs, or exposes filesystem/process access defeats the model.
   Skipped finalizers after abort mean Lua-owned external resources need host cleanup.
-* For hostile tenants or strict memory/wall-clock guarantees, use OS-isolated worker
-  processes with memory/CPU limits, bounded IPC, restricted filesystem/network, and an
-  external watchdog. Do not rely on Java thread interruption or unsafe thread stopping.
 
 ## Regression tests and integration
 

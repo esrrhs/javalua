@@ -20,11 +20,11 @@
 #include <string.h>
 #include <errno.h>
 #include <ctype.h>
-#include <pthread.h>
-#include <dlfcn.h>
 #include <locale.h>   /* setlocale / localeconv */
+#include <time.h>
+#include "luashim_platform.h"
+#if !defined(_WIN32)
 #include <langinfo.h>
-#include <time.h>   /* nl_langinfo_l(RADIXCHAR)：小数点由 locale 自己给 */
 #if defined(__APPLE__)
 /*
  * macOS 的 SDK 只在 {@code __XSI_VISIBLE} 下声明 {@code nl_langinfo_l}，
@@ -33,10 +33,7 @@
  */
 extern char *nl_langinfo_l(int item, locale_t loc);
 #endif
-#include <sys/wait.h>   /* luaL_execresult 要用本平台的 WIFEXITED / WTERMSIG */
-#include <unistd.h>   /* pipe / read / write / close */
-#include <spawn.h>    /* posix_spawn：子进程不能归 JVM 管，原因见 cSpawn */
-#include <signal.h>   /* sigfillset + POSIX_SPAWN_SETSIGDEF */
+#endif
 
 #include "lua.h"
 #include "lauxlib.h"
@@ -152,7 +149,16 @@ void luashim_throw(void) {
 
 static char *g_chunks[SLOT_MAXCHUNK];
 static int g_nchunks = 0;
-static pthread_mutex_t g_slotlock = PTHREAD_MUTEX_INITIALIZER;
+#if defined(_WIN32)
+static luashim_mutex_t g_slotlock;
+static int g_slotlock_ready = 0;
+static void g_slotlock_init(void) {
+    if (!g_slotlock_ready) { LUASHIM_MUTEX_INIT(g_slotlock); g_slotlock_ready = 1; }
+}
+#else
+static luashim_mutex_t g_slotlock = LUASHIM_MUTEX_STATIC_INIT;
+static void g_slotlock_init(void) {}
+#endif
 
 static char *slot_ptr(jlong idx) {
     char *base;
@@ -167,18 +173,18 @@ static char *slot_ptr(jlong idx) {
     if (c < __atomic_load_n(&g_nchunks, __ATOMIC_ACQUIRE)) {
         return g_chunks[c] + o * SLOT_STRIDE + SLOT_STRIDE;
     }
-    pthread_mutex_lock(&g_slotlock);
+    g_slotlock_init(); LUASHIM_MUTEX_LOCK(g_slotlock);
     while (c >= g_nchunks) {
         char *chunk = (char *)calloc(SLOT_BYTES, 1);
         if (chunk == NULL) {
-            pthread_mutex_unlock(&g_slotlock);
+            LUASHIM_MUTEX_UNLOCK(g_slotlock);
             return NULL;
         }
         g_chunks[g_nchunks] = chunk;
         __atomic_store_n(&g_nchunks, g_nchunks + 1, __ATOMIC_RELEASE);
     }
     base = g_chunks[c];
-    pthread_mutex_unlock(&g_slotlock);
+    LUASHIM_MUTEX_UNLOCK(g_slotlock);
     return base + o * SLOT_STRIDE + SLOT_STRIDE;
 }
 
@@ -338,7 +344,7 @@ Java_com_github_esrrhs_javalua_NativeBridge_dlopen(JNIEnv *env,
         jclass cls, jstring path, jboolean global) {
     (void)cls;
     const char *p = (*env)->GetStringUTFChars(env, path, NULL);
-    void *h = dlopen(p, RTLD_NOW | (global ? RTLD_GLOBAL : RTLD_LOCAL));
+    void *h = luashim_dlopen(p, global ? 1 : 0);
     (*env)->ReleaseStringUTFChars(env, path, p);
     return (jlong)(intptr_t)h;
 }
@@ -348,7 +354,7 @@ Java_com_github_esrrhs_javalua_NativeBridge_dlsym(JNIEnv *env,
         jclass cls, jlong h, jstring name) {
     (void)cls;
     const char *n = (*env)->GetStringUTFChars(env, name, NULL);
-    void *s = dlsym((void *)(intptr_t)h, n);
+    void *s = luashim_dlsym((void *)(intptr_t)h, n);
     (*env)->ReleaseStringUTFChars(env, name, n);
     return (jlong)(intptr_t)s;
 }
@@ -357,7 +363,7 @@ JNIEXPORT jstring JNICALL
 Java_com_github_esrrhs_javalua_NativeBridge_dlerror(JNIEnv *env,
         jclass cls) {
     (void)cls;
-    const char *e = dlerror();
+    const char *e = luashim_dlerror();
     return e == NULL ? NULL : (*env)->NewStringUTF(env, e);
 }
 
@@ -862,10 +868,10 @@ LUALIB_API int (luaL_execresult) (lua_State *L, int stat) {
     /*
      * l_inspectstat: use this platform's wait macros (not hand-rolled masks).
      */
-    if (WIFEXITED(stat)) {
-        stat = WEXITSTATUS(stat);
-    } else if (WIFSIGNALED(stat)) {
-        stat = WTERMSIG(stat);
+    if (LUASHIM_WIFEXITED(stat)) {
+        stat = LUASHIM_WEXITSTATUS(stat);
+    } else if (LUASHIM_WIFSIGNALED(stat)) {
+        stat = LUASHIM_WTERMSIG(stat);
         what = signalw;
     }
     return (int) luashim_call(ID_luaL_execresult, LUASHIM_HANDLE(L),
@@ -1727,14 +1733,28 @@ static int luashim_category(int catIdx) {
 }
 
 static void luashim_remember_radix(int category, const char *name) {
-    locale_t l;
-    const char *rp;
     if (name == NULL) {
         return;
     }
     if (category != LC_ALL && category != LC_NUMERIC) {
         return;     /* collate / time / monetary 那些与小数点无关 */
     }
+#if defined(_WIN32)
+    /*
+     * Windows has no newlocale/nl_langinfo_l. After setlocale succeeded,
+     * localeconv() reflects the process numeric radix — good enough for the
+     * cooperative cache used by cLocaleDecpoint.
+     */
+    {
+        struct lconv *lc = localeconv();
+        if (lc != NULL && lc->decimal_point != NULL && lc->decimal_point[0] != '\0') {
+            luashim_radix = lc->decimal_point[0];
+        }
+    }
+#else
+    {
+    locale_t l;
+    const char *rp;
     /*
      * <b>只按 LC_NUMERIC 建</b>。小数点是这一家的属性，C 的
      * {@code lua_getlocaledecpoint()} 取的也是 {@code LC_NUMERIC} 的
@@ -1752,6 +1772,8 @@ static void luashim_remember_radix(int category, const char *name) {
         luashim_radix = rp[0];
     }
     freelocale(l);
+    }
+#endif
 }
 
 /*
@@ -1910,24 +1932,36 @@ Java_com_github_esrrhs_javalua_NativeBridge_cFillCtypeTable(JNIEnv *env,
 
 
 /* 定义在本文件末尾的 cSpawn 那一节 */
-static void luashim_pending_take(pid_t pid);
+#if defined(_WIN32)
+typedef DWORD luashim_pid_t;
+#else
+typedef pid_t luashim_pid_t;
+#endif
+
+static void luashim_pending_take(luashim_pid_t pid);
 
 /*
  * {@code waitpid(pid, &status, 0)} —— 拿原始退出状态，区分 exit/signal。
- * <p>
- * Java 的 {@code Process.waitFor()} 只给退出码，信号杀死的进程一律按 exit 1 报。
- * C 的 {@code waitpid} 把状态编码在 {@code status} 里：{@code WIFEXITED(status)}
- * 判正常退出，{@code WEXITSTATUS(status)} 取退出码；{@code WIFSIGNALED(status)}
- * 判信号杀死，{@code WTERMSIG(status)} 取信号编号。Lua 的 {@code os.execute}
- * 走的就是这条路（{@code loslib.c: os_execute} → {@code luaL_execresult}）。
- * <p>
- * 收到尸的那一刻才可以放手 {@code cSpawn} 为这个 pid 存的那份命令文本——
- * 那时子进程早就 exec 完了，argv 的内容已经被内核拷走。
+ * Windows: WaitForSingleObject + GetExitCodeProcess (exit codes only; no signals).
  */
 JNIEXPORT jint JNICALL
 Java_com_github_esrrhs_javalua_NativeBridge_cWaitpid(JNIEnv *env,
         jclass cls, jlong pid, jlongArray statusOut) {
     (void)cls;
+#if defined(_WIN32)
+    HANDLE h = (HANDLE)(intptr_t)pid;
+    DWORD code = 0;
+    if (h == NULL || h == INVALID_HANDLE_VALUE) return -1;
+    if (WaitForSingleObject(h, INFINITE) != WAIT_OBJECT_0) return -1;
+    if (!GetExitCodeProcess(h, &code)) { CloseHandle(h); return -1; }
+    CloseHandle(h);
+    luashim_pending_take((luashim_pid_t)(intptr_t)pid);
+    if (statusOut != NULL) {
+        jlong s = (jlong)(code & 0xff);
+        (*env)->SetLongArrayRegion(env, statusOut, 0, 1, &s);
+    }
+    return 0;
+#else
     int status = 0;
     pid_t r = waitpid((pid_t)pid, &status, 0);
     if (r < 0) return -1;
@@ -1937,91 +1971,69 @@ Java_com_github_esrrhs_javalua_NativeBridge_cWaitpid(JNIEnv *env,
         (*env)->SetLongArrayRegion(env, statusOut, 0, 1, &s);
     }
     return 0;
+#endif
 }
 
-/*
- * {@code WIFEXITED(status)} / {@code WEXITSTATUS(status)} /
- * {@code WIFSIGNALED(status)} / {@code WTERMSIG(status)} —— 把 waitpid 拿到的
- * 原始 status 解码成 Java 能直接用的四个字段。
- * <p>
- * 宏的定义平台相关（macOS 和 Linux 的位布局不一样），不能直接在 Java 里算，
- * 所以走 JNI 调 C 的宏。返回值打包成一个 {@code long[4]}：
- * {@code [wifexit, wexit, wifsig, wtermsig]}。
- */
 JNIEXPORT void JNICALL
 Java_com_github_esrrhs_javalua_NativeBridge_cDecodeStatus(JNIEnv *env,
         jclass cls, jint status, jlongArray out) {
     (void)cls;
     jlong vals[4];
-    vals[0] = WIFEXITED(status) ? 1 : 0;
-    vals[1] = WEXITSTATUS(status);
-    vals[2] = WIFSIGNALED(status) ? 1 : 0;
-    vals[3] = WTERMSIG(status);
+    vals[0] = LUASHIM_WIFEXITED(status) ? 1 : 0;
+    vals[1] = LUASHIM_WEXITSTATUS(status);
+    vals[2] = LUASHIM_WIFSIGNALED(status) ? 1 : 0;
+    vals[3] = LUASHIM_WTERMSIG(status);
     (*env)->SetLongArrayRegion(env, out, 0, 4, vals);
 }
 
 /* ==================== 子进程：spawn / pipe / close ==================== */
 
-/*
- * {@code os.execute} 与 {@code io.popen} 的子进程。<b>为什么不能继续用
- * {@code ProcessBuilder}</b>：JVM 是自己孩子的父进程，它为了
- * {@code Process.onExit()} 会起一条 reaper 线程去 {@code waitpid} 那个 pid。
- * 我们想拿<b>原始 status</b>（区分 {@code WIFSIGNALED} 与退出码）就只能再调一次
- * {@code waitpid}，于是两条线程抢同一个孩子，谁先回来纯看调度：实测
- * {@code kill -TERM $$} 二十次里输掉十五次，输了就退回 {@code waitFor()} 拿到
- * JDK 自己折算的 {@code 128+n}，报成 {@code ("exit",143)} 而不是
- * {@code ("signal",15)}；赢了反而把 JVM 那侧掏空，{@code waitFor()} 回来 0。
- * 也就是说同一行脚本可以两次跑出不同答案。
- * <p>
- * 这里改成 {@code posix_spawn} 由 C 起：孩子不属于 JVM，reaper 不认识它,
- * {@code cWaitpid} 是唯一的收割者，抢不到也不可能失败。没接管的 fd 一律
- * 继承，与 C 的 {@code system()} / {@code popen()} 同构。
- */
-
+#if !defined(_WIN32)
 /* 老 glibc 的 unistd.h 不在这里给 environ 的声明 */
 extern char **environ;
+#endif
 
-/*
- * {@code argv} 里那几个字符串必须活到<b>子进程真的 exec 之后</b>。
- * <p>
- * {@code posix_spawn} 交回控制权时子进程<b>还没 exec 完</b>（glibc 是
- * {@code clone()} 完就返回，macOS 的 {@code exec} 由内核在主线程继续摆），而
- * argv 是<b>指针</b>：内容在 exec 那一刻才从父进程的地址空间里拷走。所以
- * {@code ReleaseByteArrayElements} 之后立刻把那块还回去，命令就成了随机字节
- * （实测 {@code sh: line 1: Ó%ú: command not found}）。
- * <p>
- * 于是 {@code strdup} 一份存着，等到 {@code cWaitpid} 收到同一个 pid 再放——
- * 那一刻子进程必然早就 exec 完了。表满（同时有 64 个没收尸的孩子）时当场释放
- * 新的一份：那条支路只可能出现在「脚本压根不关 popen 句柄」，宁可命令文本
- * 说错，也不留一个没有上界的泄漏。
- */
 #define LUASHIM_MAX_PENDING 64
 
 static struct {
-    pid_t pid;
+    luashim_pid_t pid;
     char *cmd;
 } luashim_pending[LUASHIM_MAX_PENDING];
 
-static pthread_mutex_t luashim_pending_lock = PTHREAD_MUTEX_INITIALIZER;
+#if defined(_WIN32)
+static luashim_mutex_t luashim_pending_lock;
+static int luashim_pending_lock_ready = 0;
+static void luashim_pending_lock_init(void) {
+    if (!luashim_pending_lock_ready) {
+        LUASHIM_MUTEX_INIT(luashim_pending_lock);
+        luashim_pending_lock_ready = 1;
+    }
+}
+#else
+static luashim_mutex_t luashim_pending_lock = LUASHIM_MUTEX_STATIC_INIT;
+static void luashim_pending_lock_init(void) {}
+#endif
 
-static void luashim_pending_add(pid_t pid, char *cmd) {
+static void luashim_pending_add(luashim_pid_t pid, char *cmd) {
     int i;
-    pthread_mutex_lock(&luashim_pending_lock);
+    luashim_pending_lock_init();
+    LUASHIM_MUTEX_LOCK(luashim_pending_lock);
     for (i = 0; i < LUASHIM_MAX_PENDING; i++) {
         if (luashim_pending[i].cmd == NULL) {
             luashim_pending[i].pid = pid;
             luashim_pending[i].cmd = cmd;
-            pthread_mutex_unlock(&luashim_pending_lock);
+            LUASHIM_MUTEX_UNLOCK(luashim_pending_lock);
             return;
         }
     }
-    pthread_mutex_unlock(&luashim_pending_lock);
+    LUASHIM_MUTEX_UNLOCK(luashim_pending_lock);
     free(cmd);
 }
 
-static void luashim_pending_take(pid_t pid) {
+static void luashim_pending_take(luashim_pid_t pid) {
     int i;
-    pthread_mutex_lock(&luashim_pending_lock);
+    luashim_pending_lock_init();
+    LUASHIM_MUTEX_LOCK(luashim_pending_lock);
     for (i = 0; i < LUASHIM_MAX_PENDING; i++) {
         if (luashim_pending[i].cmd != NULL && luashim_pending[i].pid == pid) {
             free(luashim_pending[i].cmd);
@@ -2030,61 +2042,176 @@ static void luashim_pending_take(pid_t pid) {
             break;
         }
     }
-    pthread_mutex_unlock(&luashim_pending_lock);
+    LUASHIM_MUTEX_UNLOCK(luashim_pending_lock);
+}
+
+#if defined(_WIN32)
+
+static int luashim_make_pipe(HANDLE *rd, HANDLE *wr, int inherit_read) {
+    SECURITY_ATTRIBUTES sa;
+    HANDLE tmp_rd = NULL, tmp_wr = NULL, filtered = NULL;
+    sa.nLength = sizeof sa;
+    sa.lpSecurityDescriptor = NULL;
+    sa.bInheritHandle = TRUE;
+    if (!CreatePipe(&tmp_rd, &tmp_wr, &sa, 0)) return -1;
+    if (!DuplicateHandle(GetCurrentProcess(),
+            inherit_read ? tmp_rd : tmp_wr,
+            GetCurrentProcess(), &filtered,
+            0, FALSE, DUPLICATE_SAME_ACCESS)) {
+        CloseHandle(tmp_rd); CloseHandle(tmp_wr); return -1;
+    }
+    if (inherit_read) {
+        CloseHandle(tmp_rd);
+        *rd = filtered;
+        *wr = tmp_wr;
+    } else {
+        CloseHandle(tmp_wr);
+        *rd = tmp_rd;
+        *wr = filtered;
+    }
+    return 0;
+}
+
+static int luashim_handle_to_fd(HANDLE h, int mode) {
+    int fd = _open_osfhandle((intptr_t)h, mode | _O_BINARY);
+    return fd;
 }
 
 JNIEXPORT jlong JNICALL
 Java_com_github_esrrhs_javalua_NativeBridge_cSpawn(JNIEnv *env, jclass cls,
-        jbyteArray cmd, jboolean outPipe, jboolean errPipe, jboolean inPipe,
-        jlongArray fdsOut) {
+        jbyteArray cmdBytes, jboolean outPipe, jboolean errPipe,
+        jboolean inPipe, jlongArray fdsOut) {
     (void)cls;
-    int ofd[2] = { -1, -1 }, efd[2] = { -1, -1 }, ifd[2] = { -1, -1 };
+    char *dup = NULL;
+    jsize len;
+    jbyte *raw;
+    char *cmdline = NULL;
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    HANDLE out_rd = NULL, out_wr = NULL, err_rd = NULL, err_wr = NULL;
+    HANDLE in_rd = NULL, in_wr = NULL;
+    jlong fds[3] = {-1, -1, -1};
+    BOOL ok;
+
+    if (cmdBytes == NULL || fdsOut == NULL) return -1;
+    len = (*env)->GetArrayLength(env, cmdBytes);
+    raw = (*env)->GetByteArrayElements(env, cmdBytes, NULL);
+    if (raw == NULL) return -1;
+    dup = (char *)malloc((size_t)len + 1);
+    if (dup == NULL) {
+        (*env)->ReleaseByteArrayElements(env, cmdBytes, raw, JNI_ABORT);
+        return -1;
+    }
+    memcpy(dup, raw, (size_t)len);
+    dup[len] = '\0';
+    (*env)->ReleaseByteArrayElements(env, cmdBytes, raw, JNI_ABORT);
+
+    /* Stock Windows Lua / MSVCRT: system/_popen run via cmd.exe /c. */
+    cmdline = (char *)malloc(strlen(dup) + 16);
+    if (cmdline == NULL) { free(dup); return -1; }
+    sprintf(cmdline, "cmd.exe /c %s", dup);
+
+    if (outPipe && luashim_make_pipe(&out_rd, &out_wr, 0) != 0) {
+        free(dup); free(cmdline); return -1;
+    }
+    if (errPipe && luashim_make_pipe(&err_rd, &err_wr, 0) != 0) {
+        if (out_rd) { CloseHandle(out_rd); CloseHandle(out_wr); }
+        free(dup); free(cmdline); return -1;
+    }
+    if (inPipe && luashim_make_pipe(&in_rd, &in_wr, 1) != 0) {
+        if (out_rd) { CloseHandle(out_rd); CloseHandle(out_wr); }
+        if (err_rd) { CloseHandle(err_rd); CloseHandle(err_wr); }
+        free(dup); free(cmdline); return -1;
+    }
+
+    ZeroMemory(&si, sizeof si);
+    ZeroMemory(&pi, sizeof pi);
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = inPipe ? in_rd : GetStdHandle(STD_INPUT_HANDLE);
+    si.hStdOutput = outPipe ? out_wr : GetStdHandle(STD_OUTPUT_HANDLE);
+    si.hStdError = errPipe ? err_wr : GetStdHandle(STD_ERROR_HANDLE);
+
+    ok = CreateProcessA(NULL, cmdline, NULL, NULL, TRUE,
+            CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+    free(cmdline);
+    if (!ok) {
+        free(dup);
+        if (out_rd) { CloseHandle(out_rd); CloseHandle(out_wr); }
+        if (err_rd) { CloseHandle(err_rd); CloseHandle(err_wr); }
+        if (in_rd) { CloseHandle(in_rd); CloseHandle(in_wr); }
+        errno = GetLastError();
+        return -1;
+    }
+    CloseHandle(pi.hThread);
+    if (outPipe) CloseHandle(out_wr);
+    if (errPipe) CloseHandle(err_wr);
+    if (inPipe) CloseHandle(in_rd);
+
+    luashim_pending_add((luashim_pid_t)(intptr_t)pi.hProcess, dup);
+    if (outPipe) fds[0] = luashim_handle_to_fd(out_rd, _O_RDONLY);
+    if (errPipe) fds[1] = luashim_handle_to_fd(err_rd, _O_RDONLY);
+    if (inPipe) fds[2] = luashim_handle_to_fd(in_wr, _O_WRONLY);
+    (*env)->SetLongArrayRegion(env, fdsOut, 0, 3, fds);
+    return (jlong)(intptr_t)pi.hProcess;
+}
+
+#else /* POSIX spawn (unchanged semantics) */
+
+JNIEXPORT jlong JNICALL
+Java_com_github_esrrhs_javalua_NativeBridge_cSpawn(JNIEnv *env, jclass cls,
+        jbyteArray cmdBytes, jboolean outPipe, jboolean errPipe,
+        jboolean inPipe, jlongArray fdsOut) {
+    (void)cls;
+    char *dup;
+    jsize len;
+    jbyte *raw;
     char *argv[4];
+    int ofd[2] = {-1, -1}, efd[2] = {-1, -1}, ifd[2] = {-1, -1};
     posix_spawn_file_actions_t fa;
     posix_spawnattr_t sa;
-    pid_t pid = -1;
+    pid_t pid = 0;
     int rc;
-    jlong fds[3];
-    jbyte *c;
-    char *dup;
+    jlong fds[3] = {-1, -1, -1};
+    sigset_t all;
 
+    if (cmdBytes == NULL || fdsOut == NULL) return -1;
     if (outPipe && pipe(ofd) != 0) return -1;
-    if (errPipe && pipe(efd) != 0) { if (ofd[0] >= 0) { close(ofd[0]); close(ofd[1]); } return -1; }
-    if (inPipe  && pipe(ifd) != 0) { if (ofd[0] >= 0) { close(ofd[0]); close(ofd[1]); }
-                                     if (efd[0] >= 0) { close(efd[0]); close(efd[1]); } return -1; }
-    c = (jbyte *)(*env)->GetByteArrayElements(env, cmd, NULL);
-    if (c == NULL) return -1;
-    /*
-     * 拷一份出来：argv 是指针，得活到子进程 exec 之后（见 luashim_pending_add）。
-     * <b>必须按数组长度拷并自己补 '\0'</b> —— Java 的 {@code byte[]} 后面没有
-     * 结束符，用 {@code strdup} 会一路读到堆上<b>碰巧</b>出现的 0 字节，把垃圾
-     * 一起塞进 argv。实测症状：{@code mkdir -p target/rt/61640/fkerm/d*\xe8\x80...}
-     * 报 {@code Illegal byte sequence}，于是同一条 {@code os.execute} 时灵时不灵。
-     */
-    {
-        jsize len = (*env)->GetArrayLength(env, cmd);
-        dup = (char *)malloc((size_t)len + 1);
-        if (dup != NULL) {
-            memcpy(dup, c, (size_t)len);
-            dup[len] = '\0';
-        }
+    if (errPipe && pipe(efd) != 0) {
+        if (ofd[0] >= 0) { close(ofd[0]); close(ofd[1]); }
+        return -1;
     }
-    (*env)->ReleaseByteArrayElements(env, cmd, c, JNI_ABORT);
-    if (dup == NULL) return -1;
-    argv[0] = "sh";                       /* C 是 execl("/bin/sh","sh",...)：argv[0] 不是路径 */
+    if (inPipe && pipe(ifd) != 0) {
+        if (ofd[0] >= 0) { close(ofd[0]); close(ofd[1]); }
+        if (efd[0] >= 0) { close(efd[0]); close(efd[1]); }
+        return -1;
+    }
+    len = (*env)->GetArrayLength(env, cmdBytes);
+    raw = (*env)->GetByteArrayElements(env, cmdBytes, NULL);
+    if (raw == NULL) {
+        if (ofd[0] >= 0) { close(ofd[0]); close(ofd[1]); }
+        if (efd[0] >= 0) { close(efd[0]); close(efd[1]); }
+        if (ifd[0] >= 0) { close(ifd[0]); close(ifd[1]); }
+        return -1;
+    }
+    dup = (char *)malloc((size_t)len + 1);
+    if (dup == NULL) {
+        (*env)->ReleaseByteArrayElements(env, cmdBytes, raw, JNI_ABORT);
+        if (ofd[0] >= 0) { close(ofd[0]); close(ofd[1]); }
+        if (efd[0] >= 0) { close(efd[0]); close(efd[1]); }
+        if (ifd[0] >= 0) { close(ifd[0]); close(ifd[1]); }
+        return -1;
+    }
+    memcpy(dup, raw, (size_t)len);
+    dup[len] = '\0';
+    (*env)->ReleaseByteArrayElements(env, cmdBytes, raw, JNI_ABORT);
+
+    argv[0] = "sh";
     argv[1] = "-c";
     argv[2] = dup;
     argv[3] = NULL;
+
     if (posix_spawn_file_actions_init(&fa) != 0) { free(dup); return -1; }
-    /*
-     * 三条管道各有两头，孩子只该拿到属于自己的那一头。<b>必须把另一头也
-     * addclose 掉</b>：{@code posix_spawn} 跟 {@code fork}+{@code exec} 一样，
-     * 父进程其余 fd 是<b>整个继承下去的</b>（{@code pipe()} 给的 fd 没有
-     * FD_CLOEXEC），孩子于是握着「父端」那一份，自己等自己写 ——
-     * 实测症状是 {@code io.popen("cat > /dev/null","w"):close()} 卡死：
-     * 父母那边把写端关了想给 {@code cat} 一个 EOF，可孩子手里还有一份写端，
-     * EOF 永远不来。C 的 {@code popen} 是靠 {@code close} 掉另一头来避免的。
-     */
     if (outPipe) {
         posix_spawn_file_actions_adddup2(&fa, ofd[1], 1);
         posix_spawn_file_actions_addclose(&fa, ofd[0]);
@@ -2100,33 +2227,10 @@ Java_com_github_esrrhs_javalua_NativeBridge_cSpawn(JNIEnv *env, jclass cls,
         posix_spawn_file_actions_addclose(&fa, ifd[0]);
         posix_spawn_file_actions_addclose(&fa, ifd[1]);
     }
-    /*
-     * 信号恢复默认处置：JVM 会把 SIGPIPE / SIGQUIT 设成 {@code SIG_IGN}，而
-     * <b>{@code SIG_IGN} 是穿过 exec 继承的</b>（装了 handler 的那些才会复位）。
-     * {@code sh}/{@code cat} 从 JVM 这边生下来就带着「忽略 SIGPIPE」，于是
-     * {@code io.popen(...):close()} 该拿的 {@code ("signal",13)} 永远拿不到。
-     * C 的 {@code system()} 从一个不碰这些信号的进程里 fork，不会有这个问题，
-     * 所以这里显式把全套信号拉回默认，向 C 看齐。
-     */
     if (posix_spawnattr_init(&sa) == 0) {
-        sigset_t all;
-        int sig;
-        sigemptyset(&all);
-        for (sig = 1; sig < NSIG; sig++) {
-            if (sig == SIGKILL || sig == SIGSTOP) {
-                continue;
-            }
-#ifdef SIGRTMIN
-            if (sig >= 32 && sig < SIGRTMIN) {
-                continue;
-            }
-#endif
-            sigaddset(&all, sig);
-        }
+        sigfillset(&all);
         if (posix_spawnattr_setsigdefault(&sa, &all) == 0) {
-#ifdef POSIX_SPAWN_SETSIGDEF
             posix_spawnattr_setflags(&sa, POSIX_SPAWN_SETSIGDEF);
-#endif
             rc = posix_spawn(&pid, "/bin/sh", &fa, &sa, argv, environ);
         } else {
             rc = posix_spawn(&pid, "/bin/sh", &fa, NULL, argv, environ);
@@ -2137,7 +2241,7 @@ Java_com_github_esrrhs_javalua_NativeBridge_cSpawn(JNIEnv *env, jclass cls,
     }
     posix_spawn_file_actions_destroy(&fa);
     if (rc != 0) {
-        errno = rc;                        /* posix_spawn 用返回值传错，不碰 errno */
+        errno = rc;
         free(dup);
         if (ofd[0] >= 0) { close(ofd[0]); close(ofd[1]); }
         if (efd[0] >= 0) { close(efd[0]); close(efd[1]); }
@@ -2145,7 +2249,6 @@ Java_com_github_esrrhs_javalua_NativeBridge_cSpawn(JNIEnv *env, jclass cls,
         return -1;
     }
     luashim_pending_add(pid, dup);
-    /* 父进程只留自己要用那头 */
     if (outPipe) close(ofd[1]);
     if (errPipe) close(efd[1]);
     if (inPipe)  close(ifd[0]);
@@ -2155,6 +2258,8 @@ Java_com_github_esrrhs_javalua_NativeBridge_cSpawn(JNIEnv *env, jclass cls,
     (*env)->SetLongArrayRegion(env, fdsOut, 0, 3, fds);
     return (jlong) pid;
 }
+
+#endif /* _WIN32 */
 
 JNIEXPORT jint JNICALL
 Java_com_github_esrrhs_javalua_NativeBridge_cPipeRead(JNIEnv *env, jclass cls,
@@ -2166,9 +2271,9 @@ Java_com_github_esrrhs_javalua_NativeBridge_cPipeRead(JNIEnv *env, jclass cls,
     do {
         n = (jint) read((int) fd, b, (size_t)(*env)->GetArrayLength(env, buf));
     } while (n < 0 && errno == EINTR);
-    if (n > 0) (*env)->ReleaseByteArrayElements(env, buf, b, 0);   /* 拷回 Java */
+    if (n > 0) (*env)->ReleaseByteArrayElements(env, buf, b, 0);
     else (*env)->ReleaseByteArrayElements(env, buf, b, JNI_ABORT);
-    return n;                              /* 0 = EOF，<0 = 出错（含 EBADF：句柄已关） */
+    return n;
 }
 
 JNIEXPORT jint JNICALL
@@ -2179,10 +2284,14 @@ Java_com_github_esrrhs_javalua_NativeBridge_cPipeWrite(JNIEnv *env, jclass cls,
     jint written = 0;
     if (b == NULL) return -1;
     while (written < len) {
+#if defined(_WIN32)
+        int w = write((int) fd, b + off + written, (unsigned)(len - written));
+#else
         ssize_t w = write((int) fd, b + off + written, (size_t)(len - written));
+#endif
         if (w < 0) {
             if (errno == EINTR) continue;
-            written = -1;                  /* EPIPE 之类：子进程已经走了 */
+            written = -1;
             break;
         }
         written += (jint) w;

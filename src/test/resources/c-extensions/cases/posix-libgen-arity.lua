@@ -1,0 +1,6 @@
+local n = require('posix.libgen')
+local ok = pcall(n.basename, 'a', 'b')
+assert(not ok)
+ok = pcall(n.dirname)
+assert(not ok)
+print('ok')

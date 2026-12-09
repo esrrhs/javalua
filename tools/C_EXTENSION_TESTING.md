@@ -11,10 +11,11 @@ Prerequisites: JDK 21+, a C compiler (`CC`, default `cc`), make, Python with
 `tarfile`'s `data` extraction filter (Python >=3.11.8 / >=3.12), Linux or macOS.
 Linux x86-64 remains the coverage-merge platform. macOS (the GitHub
 `macos-latest` runner) now also runs the full native/pure-Java suite, then this
-extension gate and the legacy-module gate in the native lane. Windows CI does
-not run this gate: `prepare_c_extensions.py` still produces `.so` files, and
-`luashim` itself is POSIX-only (`dlopen`, `posix_spawn`, `waitpid`,
-`newlocale`). The existing native bridge must be usable.
+extension gate and the legacy-module gate in the native lane. Windows CI builds `luashim.dll` and runs the portable subset of this gate
+(no luaposix / `socket.unix` / `socket.serial`): 39 scripts × main/coroutine = **78** tests. On Windows the
+oracle loads `stock/` DLLs (linked to `lua53.dll`) while JavaLua loads `shim/` DLLs
+(linked to `luashim.dll`); a single DLL cannot satisfy both without Linux-style
+`RTLD_GLOBAL`. Linux/macOS run the full 380-case matrix.
 No additional system Lua, luarocks, installed extensions, locale pack or external
 C library is needed.
 
@@ -62,13 +63,22 @@ fixtures, **not application runtime dependencies**.
 | luaposix `posix.ctype` | v39, `71638fb00c93a38d64daeccdeecedf2a44498006` | loader/cache/explicit `luaopen_posix_ctype`; `isgraph`/`isprint` classification; first-character-only string handling; argument and arity errors; repeated error recovery |
 | luaposix `posix.fnmatch` | v39, same archive | loader/cache and FNM_* constants; basic and flag-controlled matching; argument errors; recovery |
 | luaposix `posix.errno` | v39, same archive | loader/cache and well-known errno constants; `set_errno`/`errno` strerror lookup with `LC_ALL=C`; lookup-by-number; argument errors; recovery |
+| luaposix `posix.libgen` | v39, same archive | basename/dirname; arity/errors/recovery |
+| luaposix `posix.dirent` | v39, same archive | dir/files iterators; arity/errors/recovery |
+| luaposix `posix.glob` | v39, same archive | glob + GLOB_* constants; flags/nomatch/errors/recovery |
+| luaposix `posix.sys.utsname` | v39, same archive | uname fields; arity/errors/recovery |
+| luaposix `posix.sys.time` | v39, same archive | gettimeofday; arity/errors/recovery |
+| luaposix `posix.utime` | v39, same archive | utime touch/times; errors/recovery |
+| LuaSocket loopback framing | lunarmodules 3.1.0 | HTTP/SMTP/FTP control dialogs on 127.0.0.1 only |
+| LuaSocket `socket.unix` | lunarmodules 3.1.0 | Unix stream bind/connect/send/receive (POSIX only) |
+| LuaSocket `socket.serial` | lunarmodules 3.1.0 | Open a local named FIFO created by the script (`mkfifo`), non-blocking send/receive loopback, `timeout` when empty, missing-device error (POSIX only) |
 
 For each listed artifact we build a `.so` against **stock 5.3.4 headers** and another
-against **our shim headers** (eighteen builds). Dotted module names are written as
+against **our shim headers** (34 builds). Dotted module names are written as
 `mime/core.so`, `socket/core.so` and `posix/*.so` so `require` with `package.cpath`
 `?.so` finds them. Both binaries run on **both engines** to catch header/ABI drift.
-Each of 54 scripts runs in main-thread and coroutine contexts: **216 differential
-JUnit cases / 432 engine script executions**.
+Each of 95 scripts runs in main-thread and coroutine contexts: **380 differential
+JUnit cases / 760 engine script executions**.
 
 The stock execution must exit zero and reach a per-case completion sentinel. The
 Java execution must return no uncaught error. stdout/error messages are compared
@@ -77,13 +87,21 @@ Assertions also check meaningful behavior, return arity/types and recovery, so
 "both engines failed the same way" cannot pass. String-key traversal order and
 random addresses are not printed. `LC_ALL=C` is set for reproducible error text.
 
-This does **not** establish support for LuaSec, the rest of LuaSocket (HTTP, SMTP,
-FTP, Unix/serial modules, or anything that talks to a remote host), the rest of
-luaposix (`fork`, signals, `unistd` process control, and other submodules),
+This does **not** establish support for LuaSec (see optional CI job), hardware/PTY
+serial ports, remote-host network
+I/O, the rest of luaposix (`fork`, signals, `unistd` process control, and other
+submodules),
 modules that access Lua's private structs, other Lua ABIs, arbitrary module
 releases, Windows, allocator replacement, finalizer/GC timing, cross-C-frame
 continuations, thread safety, or all functions of even these pinned artifacts.
-LuaSec is omitted because it needs a host OpenSSL/LibreSSL at compile and run
+`socket.serial` is covered through a named FIFO rather than a pseudo-terminal: a PTY
+needs a master process kept open for the lifetime of both engine runs and returns EIO
+once the slave side closes, which is a flaky fixture. A FIFO is created and removed by
+the case itself, so the comparison is deterministic. It exercises the serial object's
+open/send/receive/timeout/error paths, not tty line discipline, baud rates or real
+hardware.
+
+LuaSec remains outside this mandatory gate because it needs a host OpenSSL/LibreSSL at compile and run
 time, and those versions differ across Linux and macOS runners; a mandatory
 no-skip gate cannot depend on that. Those gaps are untested or outside this
 gate's scope, not silently classified as compatible. Socket cases use only
@@ -117,7 +135,7 @@ The script moves its XML from Surefire to that directory, so the suite is presen
 only once in artifacts and is not added to ordinary full-suite XML totals. The script disables
 JaCoCo for its dedicated invocation, leaving the existing native/java execution
 data untouched. It runs 11 Python tooling/negative-control checks as well as the
-216-case integration suite and enforces exactly 216 executed, zero skips/errors.
+216-case integration suite and enforces exactly 380 executed, zero skips/errors.
 
 For an isolated local developer invocation after preparation:
 
@@ -151,6 +169,6 @@ dotted `luaL_pushmodule`, upvalues and a name conflict. Four cases, no skips.
 To update a fixture deliberately: obtain the original release archive, review its
 license and source changes, replace its archive and update the recorded checksum
 and revision, then rerun both header variants and review differential results.
-Changing the 54-case corpus also requires intentionally updating the exact count
+Changing the 95-case corpus also requires intentionally updating the exact count
 in the Java factory and report checker. Do not weaken counts or skip a failing
 module just to make the build green.

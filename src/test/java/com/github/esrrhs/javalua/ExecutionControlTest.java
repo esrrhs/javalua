@@ -393,4 +393,41 @@ class ExecutionControlTest {
             state.close();
         }
     }
+
+    @Test void optInHeapQuotaAbortsOnAccountedAllocation() {
+        LuaState state = new LuaState();
+        LuaLibs.openAll(state);
+        ExecutionControl control = state.executionControl();
+        control.reset(-1, null, 64);
+        assertEquals(64, control.remainingHeapBytes());
+        ExecutionAbortedError error = assertThrows(ExecutionAbortedError.class,
+                () -> run(state, "local t={}; for i=1,10000 do t[i]=string.rep('x', 64) end"));
+        assertEquals(ExecutionAbortedError.Reason.HEAP_QUOTA, error.reason());
+        assertTrue(control.isAborted());
+        assertThrows(IllegalStateException.class, () -> control.reset(-1, null, 1000));
+        state.close();
+    }
+
+    @Test void defaultPathKeepsUnlimitedHeapAndTwoArgResetClearsQuota() {
+        LuaState state = new LuaState();
+        assertEquals(-1, state.executionControl().remainingHeapBytes());
+        state.executionControl().reset(-1, null, 128);
+        assertEquals(128, state.executionControl().remainingHeapBytes());
+        state.executionControl().reset(-1, null);
+        assertEquals(-1, state.executionControl().remainingHeapBytes());
+        LuaLibs.openAll(state);
+        run(state, "local n=0; for i=1,1000 do n=n+i end; assert(n==500500)");
+        assertFalse(state.executionControl().isAborted());
+        state.close();
+    }
+
+    @Test void invalidHeapBudgetRejectedWithoutMutatingAllowance() {
+        LuaState state = new LuaState();
+        ExecutionControl control = state.executionControl();
+        control.reset(100, null);
+        assertThrows(IllegalArgumentException.class, () -> control.reset(100, null, -2));
+        assertEquals(100, control.remainingInstructions());
+        assertEquals(-1, control.remainingHeapBytes());
+        state.close();
+    }
 }

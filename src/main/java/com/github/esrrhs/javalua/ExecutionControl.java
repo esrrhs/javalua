@@ -5,7 +5,8 @@ import java.time.Duration;
 /**
  * Opt-in, host-owned cooperative limits for one Lua state and ALL its coroutines.
  * Obtain from {@link LuaState#executionControl()}. Disabled by default and independent
- * of Lua debug hooks. Not a memory limit or a hostile-code security boundary.
+ * of Lua debug hooks. An optional approximate heap quota may be enabled;
+ * it is cooperative host accounting, not a JVM or hostile-code security boundary.
  *
  * <p>Only {@link #cancel()} and {@link #isAborted()} are safe from another Java thread. Other
  * operations require the execution thread (or an idle state with safe publication).
@@ -16,6 +17,7 @@ public final class ExecutionControl {
     private volatile boolean enabled;
     private volatile ExecutionAbortedError.Reason stopped;
     private long remaining = -1;
+    private long heapRemaining = -1;
     private boolean timed;
     private long deadline;
     private int activeDepth;
@@ -46,9 +48,28 @@ public final class ExecutionControl {
             throw new IllegalArgumentException("timeout does not fit nanoseconds", ex);
         }
         remaining = instructionBudget;
+        heapRemaining = -1;
         timed = timeout != null;
         deadline = System.nanoTime() + nanos;
         enabled = instructionBudget >= 0 || timed;
+    }
+
+    /**
+     * Start a new cumulative allowance including an approximate heap quota.
+     * A heap budget of -1 is unlimited; zero rejects the next accounted allocation;
+     * a positive value allows that many approximate bytes. Accounting is cooperative
+     * and covers VM-created strings/tables/stack growth observed through this state
+     * family — not the true JVM heap, native memory, or host-side allocations.
+     */
+    public synchronized void reset(long instructionBudget, Duration timeout, long heapBudget) {
+        if (heapBudget < -1) {
+            throw new IllegalArgumentException("invalid heap allowance");
+        }
+        reset(instructionBudget, timeout);
+        heapRemaining = heapBudget;
+        if (heapBudget >= 0) {
+            enabled = true;
+        }
     }
 
     /**
@@ -84,6 +105,27 @@ public final class ExecutionControl {
         if (reason != null) {
             throw new ExecutionAbortedError(reason);
         }
+    }
+
+    /** Remaining approximate heap bytes, or -1 for unlimited. Read only when idle. */
+    public long remainingHeapBytes() {
+        return heapRemaining;
+    }
+
+    /**
+     * Cooperative approximate allocation charge for trusted VM/host paths.
+     * No-op when the heap quota is unlimited. Does not consume instructions.
+     */
+    void chargeHeap(long bytes) {
+        if (bytes <= 0 || heapRemaining < 0) {
+            return;
+        }
+        checkpoint();
+        if (bytes > heapRemaining) {
+            heapRemaining = 0;
+            throw new ExecutionAbortedError(stop(ExecutionAbortedError.Reason.HEAP_QUOTA));
+        }
+        heapRemaining -= bytes;
     }
 
     void instruction() {

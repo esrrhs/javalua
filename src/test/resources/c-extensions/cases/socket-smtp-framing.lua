@@ -1,0 +1,18 @@
+
+-- Local SMTP-like dialog over loopback using socket.core (no external DNS).
+local core = require('socket.core')
+local srv = assert(core.tcp()); srv:settimeout(3)
+assert(srv:bind('127.0.0.1', 0)); assert(srv:listen(1))
+local ip, port = srv:getsockname()
+local cli = assert(core.tcp()); cli:settimeout(3)
+assert(cli:connect(ip, tonumber(port)))
+local peer = assert(srv:accept()); peer:settimeout(3)
+peer:send('220 localhost SMTP\r\n')
+assert(cli:receive('*l'):find('220', 1, true))
+cli:send('EHLO localhost\r\n')
+assert(peer:receive('*l'):find('EHLO', 1, true))
+peer:send('250 OK\r\n')
+assert(cli:receive('*l'):find('250', 1, true))
+cli:send('QUIT\r\n'); peer:receive('*l'); peer:send('221 bye\r\n')
+cli:close(); peer:close(); srv:close()
+print('smtp-ok')

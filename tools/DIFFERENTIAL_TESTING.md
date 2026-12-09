@@ -7,9 +7,11 @@ and the `pt_BR.UTF-8` locale tests). macOS CI runs the same full native +
 pure-Java suite, then the native extension gate and the legacy `luaL_openlib`
 gate; it requires a `pt_BR` locale already on the runner. Windows CI builds a
 MinGW 5.3.4 oracle and runs only the portable classes in
-`tools/windows_portable_tests.txt` (pure Java): `luashim` is still POSIX, and
-process/IO differential tests stay off that job because JavaLua uses `sh -c`
-while stock Windows Lua uses `cmd.exe`. `.github/workflows/nightly-fuzz.yml`
+`tools/windows_portable_tests.txt` (pure Java): process spawn uses `cmd.exe /c`
+on Windows (matching stock Windows Lua) and `sh -c` elsewhere. Full
+`IoLibTest`/`OsLibTest` stay off that job because their corpora are Unix-shell
+oriented; `PortableProcessDiffTest` covers portable echo/exit/popen cases.
+A separate Windows native job builds `luashim.dll` and runs the portable C-module gate. `.github/workflows/nightly-fuzz.yml`
 repeats a longer pure-Java campaign past the pull-request seed prefix and
 uploads failing programs; it does not change pull-request gate counts.
 

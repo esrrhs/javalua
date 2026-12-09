@@ -102,7 +102,7 @@ gitignore，按机器现编），开箱用到的是纯 Java 那条路：`io` 走
 |---|---|---|---|
 | Linux x86-64 | 支持 | 支持 | 完整 native/Java 矩阵、覆盖率、扩展闸门、旧模块 |
 | macOS x86-64 / arm64 | 支持 | 支持 | 完整 native/Java 矩阵、扩展闸门、旧模块（覆盖率仍只合并 Linux 产物） |
-| Windows x86-64 | 可移植的语言/VM/标准库子集 | 不构建 | MinGW PUC-Rio 5.3.4 参考实现 + 纯 Java 可移植用例；见下方说明 |
+| Windows x86-64 | 可移植语言/VM/stdlib + 可移植进程用例 | native Windows job 编 `luashim.dll` | MinGW 参考；纯 Java 可移植用例；另有可移植 C 模块子集（不含 luaposix/unix） |
 
 ## 正确性验证
 
@@ -132,13 +132,13 @@ native + 纯 Java 全量矩阵，native 车道还包含 C 扩展闸门和旧模�
 
 Windows CI 用 MinGW 编一份 PUC-Rio 5.3.4 参考实现，并按
 `tools/windows_portable_tests.txt` 在 `-Djavalua.nonative=true` 下跑可移植
-的语言、VM、字节码和标准库用例。它<b>不</b>编译 `luashim`，也不跑
-`package.loadlib` / 真实 C 模块闸门：shim 仍依赖 POSIX 的 `dlopen`、
-`posix_spawn`、`waitpid` 和 `newlocale`。JavaLua 的 `os.execute` /
-`io.popen` 始终拉起 `sh -c`，而 Windows 上的官方 Lua 走 `cmd.exe`，所以
-`IoLibTest`、`OsLibTest`、`RuntimeTest`、`PackageLibTest` 和上游套件留在
-Linux/macOS，以免因已知的进程模型差异把 Windows job 打红。静态分析和
-性能 harness job 仍只在 Linux 上跑。
+用例。Windows 上 `os.execute` / `io.popen` 走 `cmd.exe /c`（与官方 Windows
+Lua 对齐），其它平台仍是 `sh -c`。完整的 `IoLibTest`/`OsLibTest`/
+`RuntimeTest`/`PackageLibTest` 因用例本身偏 Unix shell 仍不进 portable 列表；
+`PortableProcessDiffTest` 覆盖可移植的 echo/exit/popen。另有 native Windows
+job 编译 `luashim.dll` 并跑可移植 C 模块闸门（不含 luaposix / `socket.unix`）。
+LuaSec 只作为带校验和的可选 CI 探测。静态分析和性能 harness job 仍只在
+Linux 上跑。
 
 ### 已知差异
 

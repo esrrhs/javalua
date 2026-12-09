@@ -1,0 +1,8 @@
+local n = require('posix.sys.utsname')
+local u = assert(n.uname())
+assert(type(u.sysname) == 'string' and #u.sysname > 0)
+assert(type(u.nodename) == 'string')
+assert(type(u.release) == 'string')
+assert(type(u.version) == 'string')
+assert(type(u.machine) == 'string')
+print(u.sysname, u.machine)

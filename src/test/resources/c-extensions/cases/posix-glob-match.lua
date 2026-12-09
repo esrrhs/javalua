@@ -1,0 +1,5 @@
+local n = require('posix.glob')
+local t, err = n.glob('*')
+assert(type(t) == 'table' and err == nil)
+assert(#t > 0)
+print(type(t), #t)
